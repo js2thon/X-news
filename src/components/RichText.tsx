@@ -6,11 +6,40 @@ interface RichTextProps {
   text: string;
   rawText?: FxRawText;
   className?: string;
+  highlightTerms?: string[];
 }
 
 const TOKEN_RE = /(https?:\/\/[^\s<>"']+|@[A-Za-z0-9_]{1,15}|#[A-Za-z0-9_\u4e00-\u9fa5]+|\$[A-Za-z]{1,6})/g;
 
-function renderPlainTokens(content: string, keyPrefix: string): ReactNode[] {
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function renderHighlightedSegment(segment: string, terms: string[], keyPrefix: string): ReactNode {
+  const validTerms = terms.filter((t) => t.trim().length > 0).map((t) => t.trim());
+  if (validTerms.length === 0 || !segment) return segment;
+
+  const sortedTerms = [...validTerms].sort((a, b) => b.length - a.length);
+  const pattern = new RegExp(`(${sortedTerms.map(escapeRegExp).join('|')})`, 'gi');
+  const parts = segment.split(pattern);
+  if (parts.length === 1) return segment;
+
+  const loweredSet = new Set(validTerms.map((t) => t.toLowerCase()));
+  return parts.map((part, idx) =>
+    loweredSet.has(part.toLowerCase()) ? (
+      <mark
+        key={`${keyPrefix}-h-${idx}`}
+        className="bg-[#1E3A8A]/12 text-[#111110] rounded-[2px] px-[2px] font-medium"
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
+function renderPlainTokens(content: string, keyPrefix: string, highlightTerms: string[]): ReactNode[] {
   const nodes: ReactNode[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -18,7 +47,9 @@ function renderPlainTokens(content: string, keyPrefix: string): ReactNode[] {
 
   while ((match = regex.exec(content)) !== null) {
     if (match.index > lastIndex) {
-      nodes.push(content.slice(lastIndex, match.index));
+      nodes.push(
+        renderHighlightedSegment(content.slice(lastIndex, match.index), highlightTerms, `${keyPrefix}-p-${lastIndex}`)
+      );
     }
 
     const token = match[0];
@@ -43,7 +74,7 @@ function renderPlainTokens(content: string, keyPrefix: string): ReactNode[] {
         );
         if (trailingPunct) nodes.push(trailingPunct);
       } else {
-        nodes.push(token);
+        nodes.push(renderHighlightedSegment(token, highlightTerms, key));
       }
     } else if (token.startsWith('@')) {
       const handle = token.slice(1);
@@ -76,7 +107,7 @@ function renderPlainTokens(content: string, keyPrefix: string): ReactNode[] {
     } else {
       nodes.push(
         <span key={key} className="font-medium text-[#111110]">
-          {token}
+          {renderHighlightedSegment(token, highlightTerms, key)}
         </span>
       );
     }
@@ -85,16 +116,17 @@ function renderPlainTokens(content: string, keyPrefix: string): ReactNode[] {
   }
 
   if (lastIndex < content.length) {
-    nodes.push(content.slice(lastIndex));
+    nodes.push(
+      renderHighlightedSegment(content.slice(lastIndex), highlightTerms, `${keyPrefix}-tail`)
+    );
   }
   return nodes;
 }
 
-export function RichText({ text, rawText, className = '' }: RichTextProps) {
+export function RichText({ text, rawText, className = '', highlightTerms = [] }: RichTextProps) {
   const effectiveText = text || rawText?.text || '';
   if (!effectiveText.trim()) return null;
 
-  // Use safe facet-aware replacement when rawText text matches cleanly; fallback to token parsing.
   const facets = rawText?.facets?.filter((f) => f.type !== 'media' && Array.isArray(f.indices)) ?? [];
 
   if (rawText?.text && facets.length > 0 && text === '') {
@@ -110,7 +142,9 @@ export function RichText({ text, rawText, className = '' }: RichTextProps) {
       if (start < cursor || start >= endLimit) continue;
 
       if (start > cursor) {
-        nodes.push(codePoints.slice(cursor, start).join(''));
+        nodes.push(
+          renderHighlightedSegment(codePoints.slice(cursor, start).join(''), highlightTerms, `f-${cursor}`)
+        );
       }
 
       const sliceText = codePoints.slice(start, Math.min(end, endLimit)).join('');
@@ -144,14 +178,16 @@ export function RichText({ text, rawText, className = '' }: RichTextProps) {
           </a>
         );
       } else {
-        nodes.push(sliceText);
+        nodes.push(renderHighlightedSegment(sliceText, highlightTerms, key));
       }
 
       cursor = Math.min(end, endLimit);
     }
 
     if (cursor < endLimit) {
-      nodes.push(codePoints.slice(cursor, endLimit).join(''));
+      nodes.push(
+        renderHighlightedSegment(codePoints.slice(cursor, endLimit).join(''), highlightTerms, 'f-tail')
+      );
     }
 
     return <p className={`whitespace-pre-wrap break-words ${className}`}>{nodes}</p>;
@@ -159,7 +195,7 @@ export function RichText({ text, rawText, className = '' }: RichTextProps) {
 
   return (
     <p className={`whitespace-pre-wrap break-words ${className}`}>
-      {renderPlainTokens(effectiveText, 'rt')}
+      {renderPlainTokens(effectiveText, 'rt', highlightTerms)}
     </p>
   );
 }

@@ -11,6 +11,7 @@ import {
 import { handleMediaProxy } from './mediaProxy.ts';
 import { getActiveNetworkStatus } from './proxyAutoDetect.ts';
 import { createRateLimiter } from './rateLimiter.ts';
+import { executeSearch } from './search.ts';
 import { isValidCursor, isValidStatusId, normalizeHandle, parseBoundedInt } from './validation.ts';
 
 async function handleHealth(_req: Request, res: Response): Promise<void> {
@@ -177,6 +178,60 @@ async function handleSingleStatus(req: Request, res: Response): Promise<void> {
   });
 }
 
+async function handleSearch(req: Request, res: Response, forceNormalized: boolean): Promise<void> {
+  const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!rawQuery || rawQuery.length > 120) {
+    res.status(400).json({ code: 400, message: '请输入 1-120 个字符的检索关键词' });
+    return;
+  }
+
+  const scope = req.query.scope === 'account' ? 'account' : 'all';
+  const handle = normalizeHandle(typeof req.query.handle === 'string' ? req.query.handle : 'elonmusk');
+  if (!handle) {
+    res.status(400).json({ code: 400, message: '无效的 X 用户名格式' });
+    return;
+  }
+
+  const pages = parseBoundedInt(req.query.pages, scope === 'account' ? 3 : 2, 1, 5);
+  const limit = parseBoundedInt(req.query.limit, 30, 1, 100);
+  const includeReplies = req.query.includeReplies === 'true' || req.query.includeReplies === '1';
+  const onlyMedia = req.query.onlyMedia === 'true' || req.query.onlyMedia === '1';
+  const sort =
+    req.query.sort === 'likes' ? 'likes' : req.query.sort === 'views' ? 'views' : 'latest';
+  const bypassCache = req.query.refresh === '1';
+  const wantsRaw = !forceNormalized || req.query.raw === '1';
+
+  const result = await executeSearch({
+    query: rawQuery,
+    scope,
+    handle,
+    pages,
+    limit,
+    includeReplies,
+    onlyMedia,
+    sort,
+    bypassCache,
+  });
+
+  res.status(result.status).json({
+    code: 200,
+    query: rawQuery,
+    terms: result.terms,
+    count: result.items.length,
+    results: wantsRaw ? result.items : result.items.map(normalizeStatusItem),
+    meta: result.meta,
+  });
+}
+
+async function handleTrends(req: Request, res: Response): Promise<void> {
+  const bypassCache = req.query.refresh === '1';
+  const result = await requestFxTwitter('/2/trends', { bypassCache });
+  res.status(result.status).json({
+    ...(typeof result.data === 'object' && result.data !== null ? result.data : { data: result.data }),
+    meta: result.meta,
+  });
+}
+
 export function registerApiRoutes(app: Express): void {
   const apiLimiter = createRateLimiter(APP_CONFIG.rateLimitApiPerMin, 'api');
   const mediaLimiter = createRateLimiter(APP_CONFIG.rateLimitMediaPerMin, 'media');
@@ -190,6 +245,8 @@ export function registerApiRoutes(app: Express): void {
   app.get('/api/v1/tweets/:handle', apiLimiter, (req, res) => handleStatuses(req, res, true));
   app.get('/api/v1/media/:handle', apiLimiter, handleMedia);
   app.get('/api/v1/status/:handle/:id', apiLimiter, handleSingleStatus);
+  app.get('/api/v1/search', apiLimiter, (req, res) => handleSearch(req, res, true));
+  app.get('/api/v1/trends', apiLimiter, handleTrends);
   app.get('/api/v1/media-proxy', mediaLimiter, handleMediaProxy);
 
   // Legacy / UI routes (return full raw FxTwitter payload + meta)
@@ -197,5 +254,7 @@ export function registerApiRoutes(app: Express): void {
   app.get('/api/statuses/:handle', apiLimiter, (req, res) => handleStatuses(req, res, false));
   app.get('/api/media/:handle', apiLimiter, handleMedia);
   app.get('/api/status/:handle/:id', apiLimiter, handleSingleStatus);
+  app.get('/api/search', apiLimiter, (req, res) => handleSearch(req, res, false));
+  app.get('/api/trends', apiLimiter, handleTrends);
   app.get('/api/media-proxy', mediaLimiter, handleMediaProxy);
 }

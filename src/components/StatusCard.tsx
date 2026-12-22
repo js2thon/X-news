@@ -29,6 +29,7 @@ import { VerifiedBadge } from './VerifiedBadge';
 interface StatusCardProps {
   status: FxStatus;
   isLead?: boolean;
+  highlightTerms?: string[];
   onOpenImage: (url: string, alt: string) => void;
   onInspectJson: (status: FxStatus) => void;
 }
@@ -36,6 +37,7 @@ interface StatusCardProps {
 export function StatusCard({
   status,
   isLead = false,
+  highlightTerms = [],
   onOpenImage,
   onInspectJson,
 }: StatusCardProps) {
@@ -124,6 +126,7 @@ export function StatusCard({
       <RichText
         text={status.text}
         rawText={status.raw_text}
+        highlightTerms={highlightTerms}
         className={
           isLead
             ? 'font-display text-[20px] sm:text-[22px] leading-[1.6] text-[#111110] max-w-[68ch]'
@@ -164,6 +167,7 @@ export function StatusCard({
           <RichText
             text={status.quote.text}
             rawText={status.quote.raw_text}
+            highlightTerms={highlightTerms}
             className="text-[14px] leading-[1.68] text-[#2A2A27]"
           />
 

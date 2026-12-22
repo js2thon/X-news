@@ -12,8 +12,12 @@ import type {
   FxMeta,
   FxProfile,
   FxProfileResponse,
+  FxSearchMeta,
+  FxSearchResponse,
   FxStatus,
   FxStatusesResponse,
+  FxTrendItem,
+  FxTrendsResponse,
 } from './types/fxtwitter';
 import {
   formatCompactCount,
@@ -28,6 +32,8 @@ import { RichText } from './components/RichText';
 import { StatusCard } from './components/StatusCard';
 import { Sidebar } from './components/Sidebar';
 import { JsonInspectorModal, LightboxModal } from './components/Modals';
+import { SearchPanel } from './components/SearchPanel';
+import type { SearchScope, SearchSort } from './components/SearchPanel';
 
 const DEFAULT_HANDLE = 'elonmusk';
 const PRESET_HANDLES = ['elonmusk', 'SpaceX', 'Tesla', 'grok', 'Starlink'];
@@ -37,6 +43,7 @@ const FEED_TABS: Array<{ id: FeedTab; label: string }> = [
   { id: 'original', label: '仅看原创' },
   { id: 'media', label: '视频图片' },
   { id: 'replies', label: '包含回复' },
+  { id: 'search', label: '全站检索' },
 ];
 
 interface JsonModalState {
@@ -87,15 +94,32 @@ export default function App() {
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Keyword search state
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchScope, setSearchScope] = useState<SearchScope>('all');
+  const [searchSort, setSearchSort] = useState<SearchSort>('latest');
+  const [searchIncludeReplies, setSearchIncludeReplies] = useState<boolean>(false);
+  const [searchOnlyMedia, setSearchOnlyMedia] = useState<boolean>(false);
+  const [searchResults, setSearchResults] = useState<FxStatus[]>([]);
+  const [searchTerms, setSearchTerms] = useState<string[]>([]);
+  const [searchMeta, setSearchMeta] = useState<FxSearchMeta | null>(null);
+  const [searching, setSearching] = useState<boolean>(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasSearched, setHasSearched] = useState<boolean>(false);
+  const [trends, setTrends] = useState<FxTrendItem[]>([]);
+
   const [lightboxImage, setLightboxImage] = useState<{ url: string; alt: string } | null>(null);
   const [jsonModal, setJsonModal] = useState<JsonModalState | null>(null);
 
   const rawProfilePayloadRef = useRef<unknown>(null);
   const rawFeedPayloadRef = useRef<unknown>(null);
+  const rawSearchPayloadRef = useRef<unknown>(null);
   const requestIdRef = useRef<number>(0);
+  const searchReqIdRef = useRef<number>(0);
 
   const includeReplies = activeTab === 'replies';
   const isMediaTab = activeTab === 'media';
+  const isSearchTab = activeTab === 'search';
 
   const fetchAccountData = useCallback(
     async (handle: string, mode: { withReplies: boolean; mediaOnly: boolean }, bypassCache = false) => {
@@ -165,9 +189,95 @@ export default function App() {
     []
   );
 
+  const runSearch = useCallback(
+    async (
+      qInput?: string,
+      overrides?: {
+        scope?: SearchScope;
+        sort?: SearchSort;
+        includeReplies?: boolean;
+        onlyMedia?: boolean;
+        handle?: string;
+        bypassCache?: boolean;
+      }
+    ) => {
+      const targetQuery = (qInput ?? searchQuery).trim();
+      if (!targetQuery) return;
+
+      const currentId = ++searchReqIdRef.current;
+      const effScope = overrides?.scope ?? searchScope;
+      const effSort = overrides?.sort ?? searchSort;
+      const effReplies = overrides?.includeReplies ?? searchIncludeReplies;
+      const effMedia = overrides?.onlyMedia ?? searchOnlyMedia;
+      const effHandle = overrides?.handle ?? activeHandle;
+
+      setSearching(true);
+      setSearchError(null);
+      setHasSearched(true);
+
+      const params = new URLSearchParams({
+        q: targetQuery,
+        scope: effScope,
+        handle: effHandle,
+        sort: effSort,
+        limit: '40',
+        pages: effScope === 'account' ? '3' : '2',
+      });
+      if (effReplies) params.set('includeReplies', 'true');
+      if (effMedia) params.set('onlyMedia', 'true');
+      if (overrides?.bypassCache) params.set('refresh', '1');
+
+      try {
+        const res = await fetch(`/api/search?${params.toString()}`);
+        const json = (await res.json()) as FxSearchResponse;
+        if (currentId !== searchReqIdRef.current) return;
+
+        if (!res.ok || !Array.isArray(json.results)) {
+          throw new Error(json.message || `检索失败（HTTP ${res.status}）`);
+        }
+
+        setSearchResults(json.results);
+        setSearchTerms(Array.isArray(json.terms) ? json.terms : [targetQuery]);
+        setSearchMeta(json.meta ?? null);
+        rawSearchPayloadRef.current = json;
+      } catch (err) {
+        if (currentId !== searchReqIdRef.current) return;
+        setSearchError(err instanceof Error ? err.message : '检索失败，请稍后重试');
+        setSearchResults([]);
+        setSearchMeta(null);
+      } finally {
+        if (currentId === searchReqIdRef.current) {
+          setSearching(false);
+        }
+      }
+    },
+    [searchQuery, searchScope, searchSort, searchIncludeReplies, searchOnlyMedia, activeHandle]
+  );
+
   useEffect(() => {
-    void fetchAccountData(activeHandle, { withReplies: includeReplies, mediaOnly: isMediaTab }, false);
-  }, [activeHandle, includeReplies, isMediaTab, fetchAccountData]);
+    if (!isSearchTab) {
+      void fetchAccountData(activeHandle, { withReplies: includeReplies, mediaOnly: isMediaTab }, false);
+    }
+  }, [activeHandle, includeReplies, isMediaTab, isSearchTab, fetchAccountData]);
+
+  // Fetch live X trends lazily when entering search tab
+  useEffect(() => {
+    if (!isSearchTab || trends.length > 0) return;
+    let cancelled = false;
+    fetch('/api/v1/trends')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: FxTrendsResponse | null) => {
+        if (!cancelled && data && Array.isArray(data.trends)) {
+          setTrends(data.trends.slice(0, 8));
+        }
+      })
+      .catch(() => {
+        // Trends are optional suggestions; fail silently
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSearchTab, trends.length]);
 
   const handleLoadMore = async () => {
     if (!nextCursor || loadingMore) return;
@@ -208,6 +318,13 @@ export default function App() {
     if (!cleaned) return;
     setHandleInput(cleaned);
     setKeyword('');
+    if (isSearchTab) {
+      setActiveHandle(cleaned);
+      if (searchQuery.trim() && searchScope === 'account') {
+        void runSearch(searchQuery, { handle: cleaned });
+      }
+      return;
+    }
     if (cleaned.toLowerCase() === activeHandle.toLowerCase()) {
       void fetchAccountData(activeHandle, { withReplies: includeReplies, mediaOnly: isMediaTab }, true);
     } else {
@@ -218,6 +335,15 @@ export default function App() {
   const handleAccountSubmit = (e: FormEvent) => {
     e.preventDefault();
     handleSwitchHandle(handleInput);
+  };
+
+  const handleQuickKeywordSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = keyword.trim();
+    if (!trimmed) return;
+    setSearchQuery(trimmed);
+    setActiveTab('search');
+    void runSearch(trimmed);
   };
 
   const filteredStatuses = useMemo(() => {
@@ -252,8 +378,16 @@ export default function App() {
   };
 
   const handleRefresh = () => {
+    if (isSearchTab) {
+      if (searchQuery.trim()) {
+        void runSearch(searchQuery, { bypassCache: true });
+      }
+      return;
+    }
     void fetchAccountData(activeHandle, { withReplies: includeReplies, mediaOnly: isMediaTab }, true);
   };
+
+  const sidebarStatuses = isSearchTab ? searchResults : statuses;
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#111110]">
@@ -273,7 +407,7 @@ export default function App() {
             马斯克动态志
           </a>
 
-          <nav className="hidden md:flex items-center gap-7" aria-label="内容筛选">
+          <nav className="hidden md:flex items-center gap-6" aria-label="内容筛选">
             {FEED_TABS.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
@@ -302,11 +436,11 @@ export default function App() {
           <button
             type="button"
             onClick={handleRefresh}
-            disabled={loading || refreshing}
+            disabled={isSearchTab ? searching || !searchQuery.trim() : loading || refreshing}
             className="inline-flex items-center gap-1.5 py-2 px-4 rounded-md bg-[#111110] hover:bg-[#2A2A27] disabled:opacity-60 text-white text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
+              className={`w-3.5 h-3.5 ${refreshing || searching ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
             刷新动态
@@ -402,7 +536,7 @@ export default function App() {
           </dl>
         </section>
 
-        {/* Utility Toolbar: account presets, custom handle lookup, keyword filter */}
+        {/* Utility Toolbar: account presets, custom handle lookup, quick keyword jump to search */}
         <section className="py-5 border-b border-[#E6E6E2] flex flex-col gap-4">
           {/* Mobile filter segmented control */}
           <div className="flex md:hidden items-center gap-1 p-1 bg-[#F4F4F0] rounded-lg overflow-x-auto">
@@ -454,7 +588,7 @@ export default function App() {
                 <label htmlFor="handle-input" className="sr-only">
                   输入任意 X 用户名
                 </label>
-                <div className="relative flex-1 sm:w-44">
+                <div className="relative flex-1 sm:w-40">
                   <span
                     aria-hidden="true"
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] text-[#787873] font-mono"
@@ -479,33 +613,37 @@ export default function App() {
                 </button>
               </form>
 
-              <div className="relative sm:w-52">
-                <label htmlFor="keyword-filter" className="sr-only">
-                  搜索当前列表关键词
-                </label>
-                <Search
-                  className="w-3.5 h-3.5 text-[#787873] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
-                <input
-                  id="keyword-filter"
-                  type="text"
-                  value={keyword}
-                  onChange={(e) => setKeyword(e.target.value)}
-                  placeholder="筛选已加载内容..."
-                  className="w-full h-9 pl-8 pr-8 rounded-md border border-[#D8D8D2] bg-white text-[13px] text-[#111110] placeholder:text-[#9E9E98] focus:border-[#1E3A8A] focus:outline-none transition-colors"
-                />
-                {keyword && (
-                  <button
-                    type="button"
-                    onClick={() => setKeyword('')}
-                    aria-label="清空搜索"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#787873] hover:text-[#111110] p-0.5 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
+              {!isSearchTab && (
+                <form onSubmit={handleQuickKeywordSubmit} className="relative flex items-center gap-2 sm:w-auto">
+                  <div className="relative flex-1 sm:w-52">
+                    <label htmlFor="keyword-filter" className="sr-only">
+                      搜索关键词，回车执行跨账号深度检索
+                    </label>
+                    <Search
+                      className="w-3.5 h-3.5 text-[#787873] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="keyword-filter"
+                      type="text"
+                      value={keyword}
+                      onChange={(e) => setKeyword(e.target.value)}
+                      placeholder="筛选当前 / 回车深度检索"
+                      className="w-full h-9 pl-8 pr-8 rounded-md border border-[#D8D8D2] bg-white text-[13px] text-[#111110] placeholder:text-[#9E9E98] focus:border-[#1E3A8A] focus:outline-none transition-colors"
+                    />
+                    {keyword && (
+                      <button
+                        type="button"
+                        onClick={() => setKeyword('')}
+                        aria-label="清空搜索"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#787873] hover:text-[#111110] p-0.5 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </form>
+              )}
             </div>
           </div>
         </section>
@@ -513,125 +651,256 @@ export default function App() {
         {/* Main 2-column reading canvas */}
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-10 lg:gap-14 py-2 pb-16 items-start">
           <div className="min-w-0">
-            {error && (
-              <div
-                role="alert"
-                className="my-6 p-4 rounded-lg border border-[#E5C7C7] bg-[#FDF6F6] text-[#6E1F1F] flex items-start justify-between gap-4"
-              >
-                <div className="flex items-start gap-2.5 text-[13.5px] leading-relaxed">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{error}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRefresh}
-                  className="px-3 py-1.5 rounded-md bg-white border border-[#DEC0C0] text-[12.5px] font-medium text-[#6E1F1F] hover:bg-[#F9EDED] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  重试
-                </button>
-              </div>
-            )}
-
-            {feedMeta?.stale && !error && (
-              <div className="mt-5 p-3.5 rounded-lg border border-[#E3DAC1] bg-[#FCF9F0] text-[#5C4B1B] flex items-center justify-between gap-4 text-[13px]">
-                <span>{feedMeta.warning || '上游接口暂时不可用，当前显示最近缓存快照。'}</span>
-                <button
-                  type="button"
-                  onClick={handleRefresh}
-                  className="px-2.5 py-1 rounded border border-[#D4C59B] bg-white text-[12px] font-medium text-[#5C4B1B] hover:bg-[#F7F1DF] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  重新同步
-                </button>
-              </div>
-            )}
-
-            {loading ? (
-              <FeedSkeleton />
-            ) : filteredStatuses.length === 0 ? (
-              <div className="py-16 text-center border-b border-[#E6E6E2]">
-                <p className="font-display text-[18px] text-[#111110] mb-2">
-                  {statuses.length === 0 ? '暂无可展示的动态' : '没有匹配的筛选结果'}
-                </p>
-                <p className="text-[13.5px] text-[#6B6B66] mb-5">
-                  {statuses.length === 0
-                    ? '请检查账号名称是否正确，或点击刷新重新请求 FxTwitter 接口。'
-                    : '可以切换顶部分类标签，或清空关键词重新查看。'}
-                </p>
-                {(keyword || activeTab !== 'all') && statuses.length > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setKeyword('');
-                      setActiveTab('all');
-                    }}
-                    className="px-4 py-2 rounded-md border border-[#D8D8D2] bg-white hover:bg-[#F7F7F5] text-[13px] font-medium text-[#111110] transition-colors cursor-pointer"
-                  >
-                    重置筛选条件
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleRefresh}
-                    className="px-4 py-2 rounded-md bg-[#111110] hover:bg-[#2A2A27] text-white text-[13px] font-medium transition-colors cursor-pointer"
-                  >
-                    重新获取
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div>
-                <div className="pt-4 pb-1 flex items-center justify-between text-[12px] text-[#6B6B66]">
-                  <span>
-                    当前显示 <span className="font-mono tabular-nums text-[#111110]">{filteredStatuses.length}</span> 条动态
-                    {keyword.trim() ? `（筛选词：${keyword.trim()}）` : ''}
-                  </span>
-                  {refreshing && <span className="text-[#1E3A8A]">正在更新...</span>}
-                </div>
-
-                {filteredStatuses.map((status, index) => (
-                  <StatusCard
-                    key={status.id}
-                    status={status}
-                    isLead={index === 0 && !keyword.trim()}
-                    onOpenImage={(url, alt) => setLightboxImage({ url, alt })}
-                    onInspectJson={(item) =>
-                      setJsonModal({
-                        title: `动态原始数据 · @${item.author.screen_name}`,
-                        endpoint: `/2/profile/${activeHandle}/statuses (id: ${item.id})`,
-                        data: item,
-                      })
+            {isSearchTab ? (
+              <>
+                <SearchPanel
+                  query={searchQuery}
+                  onQueryChange={setSearchQuery}
+                  scope={searchScope}
+                  onScopeChange={(nextScope) => {
+                    setSearchScope(nextScope);
+                    if (searchQuery.trim()) {
+                      void runSearch(searchQuery, { scope: nextScope });
                     }
-                  />
-                ))}
+                  }}
+                  sort={searchSort}
+                  onSortChange={(nextSort) => {
+                    setSearchSort(nextSort);
+                    if (searchQuery.trim()) {
+                      void runSearch(searchQuery, { sort: nextSort });
+                    }
+                  }}
+                  includeReplies={searchIncludeReplies}
+                  onIncludeRepliesChange={(nextVal) => {
+                    setSearchIncludeReplies(nextVal);
+                    if (searchQuery.trim()) {
+                      void runSearch(searchQuery, { includeReplies: nextVal });
+                    }
+                  }}
+                  onlyMedia={searchOnlyMedia}
+                  onOnlyMediaChange={(nextVal) => {
+                    setSearchOnlyMedia(nextVal);
+                    if (searchQuery.trim()) {
+                      void runSearch(searchQuery, { onlyMedia: nextVal });
+                    }
+                  }}
+                  activeHandle={activeHandle}
+                  searching={searching}
+                  searchMeta={searchMeta}
+                  trends={trends}
+                  onSubmit={(override) => void runSearch(override)}
+                />
 
-                {nextCursor && (
-                  <div className="pt-8 pb-4 flex justify-center">
+                {searchError && (
+                  <div
+                    role="alert"
+                    className="my-6 p-4 rounded-lg border border-[#E5C7C7] bg-[#FDF6F6] text-[#6E1F1F] flex items-start justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-2.5 text-[13.5px] leading-relaxed">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{searchError}</span>
+                    </div>
                     <button
                       type="button"
-                      onClick={handleLoadMore}
-                      disabled={loadingMore}
-                      className="inline-flex items-center gap-2 py-2.5 px-6 rounded-md border border-[#D0D0CA] bg-white hover:bg-[#F7F7F5] disabled:opacity-60 text-[13.5px] font-medium text-[#111110] transition-colors cursor-pointer"
+                      onClick={() => void runSearch(searchQuery, { bypassCache: true })}
+                      className="px-3 py-1.5 rounded-md bg-white border border-[#DEC0C0] text-[12.5px] font-medium text-[#6E1F1F] hover:bg-[#F9EDED] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      {loadingMore && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-                      {loadingMore ? '正在加载更多...' : '加载更多历史动态'}
+                      重试
                     </button>
                   </div>
                 )}
-              </div>
+
+                {searching ? (
+                  <FeedSkeleton />
+                ) : !hasSearched ? (
+                  <div className="py-16 text-center border-b border-[#E6E6E2]">
+                    <p className="font-display text-[18px] text-[#111110] mb-2">
+                      输入关键词开始检索
+                    </p>
+                    <p className="text-[13.5px] text-[#6B6B66]">
+                      可点击上方常用词或 X 热搜快速查看相关动态与引用。
+                    </p>
+                  </div>
+                ) : searchResults.length === 0 ? (
+                  <div className="py-16 text-center border-b border-[#E6E6E2]">
+                    <p className="font-display text-[18px] text-[#111110] mb-2">
+                      未找到包含该关键词的动态
+                    </p>
+                    <p className="text-[13.5px] text-[#6B6B66] mb-5">
+                      可以尝试切换为「全部关注账号」、勾选「包含回复」或更换更简短的英文关键词。
+                    </p>
+                    {searchScope === 'account' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchScope('all');
+                          void runSearch(searchQuery, { scope: 'all' });
+                        }}
+                        className="px-4 py-2 rounded-md border border-[#D8D8D2] bg-white hover:bg-[#F7F7F5] text-[13px] font-medium text-[#111110] transition-colors cursor-pointer"
+                      >
+                        扩展到全部关注账号检索
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    {searchResults.map((status) => (
+                      <StatusCard
+                        key={status.id}
+                        status={status}
+                        highlightTerms={searchTerms}
+                        onOpenImage={(url, alt) => setLightboxImage({ url, alt })}
+                        onInspectJson={(item) =>
+                          setJsonModal({
+                            title: `检索结果原始数据 · @${item.author.screen_name}`,
+                            endpoint: `/api/v1/search?q=${encodeURIComponent(searchQuery)} (id: ${item.id})`,
+                            data: item,
+                          })
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                {error && (
+                  <div
+                    role="alert"
+                    className="my-6 p-4 rounded-lg border border-[#E5C7C7] bg-[#FDF6F6] text-[#6E1F1F] flex items-start justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-2.5 text-[13.5px] leading-relaxed">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{error}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRefresh}
+                      className="px-3 py-1.5 rounded-md bg-white border border-[#DEC0C0] text-[12.5px] font-medium text-[#6E1F1F] hover:bg-[#F9EDED] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      重试
+                    </button>
+                  </div>
+                )}
+
+                {feedMeta?.stale && !error && (
+                  <div className="mt-5 p-3.5 rounded-lg border border-[#E3DAC1] bg-[#FCF9F0] text-[#5C4B1B] flex items-center justify-between gap-4 text-[13px]">
+                    <span>{feedMeta.warning || '上游接口暂时不可用，当前显示最近缓存快照。'}</span>
+                    <button
+                      type="button"
+                      onClick={handleRefresh}
+                      className="px-2.5 py-1 rounded border border-[#D4C59B] bg-white text-[12px] font-medium text-[#5C4B1B] hover:bg-[#F7F1DF] whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      重新同步
+                    </button>
+                  </div>
+                )}
+
+                {loading ? (
+                  <FeedSkeleton />
+                ) : filteredStatuses.length === 0 ? (
+                  <div className="py-16 text-center border-b border-[#E6E6E2]">
+                    <p className="font-display text-[18px] text-[#111110] mb-2">
+                      {statuses.length === 0 ? '暂无可展示的动态' : '没有匹配的筛选结果'}
+                    </p>
+                    <p className="text-[13.5px] text-[#6B6B66] mb-5">
+                      {statuses.length === 0
+                        ? '请检查账号名称是否正确，或点击刷新重新请求 FxTwitter 接口。'
+                        : '可以按回车执行跨账号深度检索，或清空筛选词查看全部内容。'}
+                    </p>
+                    {(keyword || activeTab !== 'all') && statuses.length > 0 ? (
+                      <div className="flex items-center justify-center gap-3 flex-wrap">
+                        {keyword.trim() && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSearchQuery(keyword.trim());
+                              setActiveTab('search');
+                              void runSearch(keyword.trim());
+                            }}
+                            className="px-4 py-2 rounded-md bg-[#111110] hover:bg-[#2A2A27] text-white text-[13px] font-medium transition-colors cursor-pointer"
+                          >
+                            深度检索 “{keyword.trim()}”
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setKeyword('');
+                            setActiveTab('all');
+                          }}
+                          className="px-4 py-2 rounded-md border border-[#D8D8D2] bg-white hover:bg-[#F7F7F5] text-[13px] font-medium text-[#111110] transition-colors cursor-pointer"
+                        >
+                          重置筛选条件
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleRefresh}
+                        className="px-4 py-2 rounded-md bg-[#111110] hover:bg-[#2A2A27] text-white text-[13px] font-medium transition-colors cursor-pointer"
+                      >
+                        重新获取
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    <div className="pt-4 pb-1 flex items-center justify-between text-[12px] text-[#6B6B66]">
+                      <span>
+                        当前显示 <span className="font-mono tabular-nums text-[#111110]">{filteredStatuses.length}</span> 条动态
+                        {keyword.trim() ? `（筛选词：${keyword.trim()} · 回车可深度检索）` : ''}
+                      </span>
+                      {refreshing && <span className="text-[#1E3A8A]">正在更新...</span>}
+                    </div>
+
+                    {filteredStatuses.map((status, index) => (
+                      <StatusCard
+                        key={status.id}
+                        status={status}
+                        isLead={index === 0 && !keyword.trim()}
+                        highlightTerms={keyword.trim() ? [keyword.trim()] : []}
+                        onOpenImage={(url, alt) => setLightboxImage({ url, alt })}
+                        onInspectJson={(item) =>
+                          setJsonModal({
+                            title: `动态原始数据 · @${item.author.screen_name}`,
+                            endpoint: `/2/profile/${activeHandle}/statuses (id: ${item.id})`,
+                            data: item,
+                          })
+                        }
+                      />
+                    ))}
+
+                    {nextCursor && (
+                      <div className="pt-8 pb-4 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={handleLoadMore}
+                          disabled={loadingMore}
+                          className="inline-flex items-center gap-2 py-2.5 px-6 rounded-md border border-[#D0D0CA] bg-white hover:bg-[#F7F7F5] disabled:opacity-60 text-[13.5px] font-medium text-[#111110] transition-colors cursor-pointer"
+                        >
+                          {loadingMore && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                          {loadingMore ? '正在加载更多...' : '加载更多历史动态'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
             )}
           </div>
 
           <div className="pt-6 lg:pt-8 lg:pl-8 lg:border-l lg:border-[#E6E6E2]">
             <Sidebar
               profile={profile}
-              statuses={statuses}
+              statuses={sidebarStatuses}
               feedMeta={feedMeta}
               profileMeta={profileMeta}
               onInspectFeedJson={() =>
                 setJsonModal({
-                  title: `动态列表接口响应 · @${activeHandle}`,
-                  endpoint: feedMeta?.endpoint,
-                  data: rawFeedPayloadRef.current,
+                  title: isSearchTab ? `检索接口响应 · ${searchQuery}` : `动态列表接口响应 · @${activeHandle}`,
+                  endpoint: isSearchTab ? searchMeta?.endpoint : feedMeta?.endpoint,
+                  data: isSearchTab ? rawSearchPayloadRef.current : rawFeedPayloadRef.current,
                 })
               }
               onInspectProfileJson={() =>

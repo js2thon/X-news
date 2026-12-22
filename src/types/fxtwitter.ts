@@ -152,4 +152,38 @@ export interface FxStatusesResponse {
   meta?: FxMeta;
 }
 
-export type FeedTab = 'all' | 'original' | 'media' | 'replies';
+export type FeedTab = 'all' | 'original' | 'media' | 'replies' | 'search';
+
+export interface FxSearchMeta {
+  searchMode: 'native' | 'index';
+  source: string;
+  endpoint: string;
+  scannedCount: number;
+  totalMatches: number;
+  accountsSearched: string[];
+  elapsedMs: number;
+  fetchedAt: string;
+  notice?: string;
+}
+
+export interface FxSearchResponse {
+  code: number;
+  message?: string;
+  query: string;
+  terms: string[];
+  count: number;
+  results: FxStatus[];
+  meta?: FxSearchMeta;
+}
+
+export interface FxTrendItem {
+  name: string;
+  rank?: number | null;
+  context?: string | null;
+}
+
+export interface FxTrendsResponse {
+  code: number;
+  trends?: FxTrendItem[];
+}
+

@@ -148,3 +148,40 @@ export function getCacheStats() {
     diskSnapshots: diskFiles,
   };
 }
+
+export function listCachedStatusEntries(): Array<{ key: string; payload: unknown }> {
+  const results = new Map<string, unknown>();
+
+  for (const [key, entry] of memoryStore.entries()) {
+    if (key.startsWith('fx:/2/profile/') && key.includes('/statuses')) {
+      results.set(key, entry.payload);
+    }
+  }
+
+  if (ensureCacheDir()) {
+    try {
+      const files = fs.readdirSync(APP_CONFIG.cacheDir).filter((f) => f.endsWith('.json')).slice(0, 80);
+      const baseDir = path.resolve(APP_CONFIG.cacheDir);
+      for (const file of files) {
+        const resolved = path.resolve(baseDir, file);
+        if (!resolved.startsWith(baseDir + path.sep)) continue;
+        try {
+          const raw = fs.readFileSync(resolved, 'utf8');
+          const entry = JSON.parse(raw) as StoredCacheEntry;
+          if (entry && typeof entry.key === 'string' && entry.key.startsWith('fx:/2/profile/') && entry.key.includes('/statuses')) {
+            if (!results.has(entry.key)) {
+              results.set(entry.key, entry.payload);
+            }
+          }
+        } catch {
+          // Skip malformed snapshot files
+        }
+      }
+    } catch {
+      // Ignore directory read errors
+    }
+  }
+
+  return Array.from(results.entries()).map(([key, payload]) => ({ key, payload }));
+}
+

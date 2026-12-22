@@ -238,6 +238,12 @@ export function Sidebar({
             </div>
           </div>
           <div className="p-3 rounded-lg bg-[#F7F7F5] border border-[#E6E6E2]">
+            <div className="text-[#6B6B66] mb-1">关键词检索接口</div>
+            <div className="font-mono text-[#111110] break-all">
+              GET /api/v1/search?q=Starship&amp;scope=all
+            </div>
+          </div>
+          <div className="p-3 rounded-lg bg-[#F7F7F5] border border-[#E6E6E2]">
             <div className="text-[#6B6B66] mb-1">媒体流代理接口</div>
             <div className="font-mono text-[#111110] break-all">
               GET /api/v1/media-proxy?url=...
