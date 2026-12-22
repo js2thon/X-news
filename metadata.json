@@ -1,0 +1,6 @@
+{
+  "name": "马斯克动态志",
+  "description": "基于 FxTwitter API 实时获取并阅读埃隆·马斯克（@elonmusk）及相关账号最新发布的 X 动态、引用、图片与视频。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
