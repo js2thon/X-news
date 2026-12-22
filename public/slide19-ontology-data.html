@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>重点工作方向② 本体+数据 | 2027年经营计划</title>
+    <style>
+      :root {
+        --trina-blue: #0b6cb8;
+        --trina-blue-deep: #0a4d87;
+        --trina-blue-mid: #1a83d4;
+        --trina-blue-soft: #eaf4fc;
+        --trina-blue-tint: #f4f9fd;
+        --trina-orange: #e8772e;
+        --trina-orange-soft: #fff4ec;
+        --ink-strong: #152230;
+        --ink-body: #334155;
+        --ink-muted: #64748b;
+        --line: #d4e2ee;
+        --line-light: #e5eef5;
+        --surface: #ffffff;
+        --bg-desk: #e9eef3;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        background: var(--bg-desk);
+        font-family:
+          'PingFang SC',
+          'Hiragino Sans GB',
+          'Microsoft YaHei',
+          'Noto Sans CJK SC',
+          'Source Han Sans SC',
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        color: var(--ink-strong);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+
+      /* Floating toolbar (hidden when printing / exporting PDF) */
+      .toolbar {
+        position: fixed;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid #cfd9e3;
+        box-shadow: 0 4px 16px rgba(10, 40, 70, 0.1);
+        font-size: 12px;
+        color: var(--ink-body);
+        backdrop-filter: blur(8px);
+      }
+
+      .toolbar-hint {
+        color: var(--ink-muted);
+        white-space: nowrap;
+      }
+
+      .toolbar button {
+        border: 1px solid #cbd5e1;
+        background: #fff;
+        color: var(--ink-strong);
+        padding: 4px 12px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .toolbar button.primary {
+        background: var(--trina-blue);
+        border-color: var(--trina-blue);
+        color: #fff;
+      }
+
+      .toolbar button:hover {
+        filter: brightness(0.96);
+      }
+
+      .stage {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        padding-top: 36px;
+      }
+
+      /* Exact 16:9 PPT slide canvas */
+      .slide {
+        position: relative;
+        width: 1280px;
+        height: 720px;
+        background: var(--surface);
+        overflow: hidden;
+        box-shadow: 0 20px 60px rgba(11, 38, 66, 0.18);
+        transform-origin: center center;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        padding: 24px 40px 14px 44px;
+      }
+
+      /* Trina Solar signature top-left geometric accent */
+      .corner-ribbon {
+        position: absolute;
+        top: -22px;
+        left: -26px;
+        width: 185px;
+        height: 92px;
+        background: linear-gradient(135deg, #4b5563 0%, #9ca3af 55%, #e5e7eb 100%);
+        transform: rotate(32deg);
+        opacity: 0.72;
+        pointer-events: none;
+        z-index: 1;
+      }
+
+      .corner-circle {
+        position: absolute;
+        top: -18px;
+        left: -18px;
+        width: 78px;
+        height: 78px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 35% 35%, #1c8de2, var(--trina-blue));
+        pointer-events: none;
+        z-index: 2;
+      }
+
+      /* Header */
+      .header {
+        position: relative;
+        z-index: 3;
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        height: 74px;
+        padding-left: 34px;
+        margin-bottom: 10px;
+      }
+
+      .title-group h1 {
+        font-size: 31px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        color: var(--trina-blue);
+        line-height: 1.18;
+      }
+
+      .title-group h1 span.sub-tag {
+        display: inline-block;
+        margin-left: 12px;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--trina-blue-deep);
+        vertical-align: middle;
+        letter-spacing: 0.2px;
+      }
+
+      .subtitle {
+        margin-top: 6px;
+        font-size: 13.5px;
+        color: #3f4f5f;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .subtitle .flow-pill {
+        color: var(--trina-blue-deep);
+        background: var(--trina-blue-soft);
+        padding: 1px 8px;
+        border-radius: 3px;
+        font-size: 12.5px;
+      }
+
+      .subtitle .arrow {
+        color: var(--trina-blue-mid);
+        font-weight: 700;
+      }
+
+      .header-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 7px;
+      }
+
+      .trina-logo {
+        background: #05070a;
+        padding: 5px 10px 4px;
+        border-radius: 2px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        line-height: 1;
+      }
+
+      .trina-logo-en {
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: -0.3px;
+        font-family: Arial, Helvetica, sans-serif;
+      }
+
+      .trina-logo-en .t {
+        color: #0b84d8;
+      }
+
+      .trina-logo-en .dot {
+        color: #e63946;
+      }
+
+      .trina-logo-en .solar {
+        color: #f4d35e;
+        font-weight: 400;
+      }
+
+      .trina-logo-zh {
+        margin-top: 2px;
+        font-size: 9.5px;
+        letter-spacing: 3px;
+        color: #3b9ee3;
+        font-weight: 600;
+      }
+
+      .owner-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--trina-orange-soft);
+        border: 1px solid #f4c8a6;
+        color: #9e4710;
+        font-size: 11.5px;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 3px;
+        white-space: nowrap;
+      }
+
+      .owner-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--trina-orange);
+      }
+
+      /* KPI Row */
+      .kpi-row {
+        position: relative;
+        z-index: 3;
+        display: grid;
+        grid-template-columns: 1.25fr 1.15fr 0.9fr 1fr;
+        gap: 12px;
+        height: 76px;
+        margin-bottom: 12px;
+      }
+
+      .kpi-card {
+        background: linear-gradient(180deg, #eff7fd 0%, #e4f1fb 100%);
+        border: 1px solid #cbe0f2;
+        border-radius: 4px;
+        padding: 9px 14px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .kpi-card.accent {
+        background: linear-gradient(180deg, #0c5d9e 0%, #0a4d87 100%);
+        border-color: #0a4d87;
+        color: #fff;
+      }
+
+      .kpi-label {
+        font-size: 11.5px;
+        color: #46617b;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 3px;
+      }
+
+      .kpi-card.accent .kpi-label {
+        color: #cfe6fa;
+      }
+
+      .kpi-value {
+        font-size: 22px;
+        font-weight: 800;
+        color: var(--trina-blue-deep);
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kpi-card.accent .kpi-value {
+        color: #fff;
+        font-size: 20px;
+      }
+
+      .kpi-value small {
+        font-size: 12px;
+        font-weight: 600;
+        color: #4c6882;
+        margin-left: 4px;
+      }
+
+      .kpi-card.accent .kpi-value small {
+        color: #d8ecfc;
+      }
+
+      .kpi-note {
+        font-size: 11px;
+        color: #5c748a;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kpi-card.accent .kpi-note {
+        color: #d2e7fa;
+      }
+
+      /* Main 2-column grid */
+      .main-grid {
+        position: relative;
+        z-index: 3;
+        display: grid;
+        grid-template-columns: 446px 1fr;
+        gap: 14px;
+        height: 378px;
+        margin-bottom: 12px;
+      }
+
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .panel-header {
+        background: var(--trina-blue-deep);
+        color: #fff;
+        font-size: 13.5px;
+        font-weight: 700;
+        padding: 7px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        letter-spacing: 0.3px;
+      }
+
+      .panel-header span.hint {
+        font-size: 11px;
+        font-weight: 500;
+        color: #cde3f6;
+      }
+
+      /* Left column: 4 layered workstreams */
+      .layers-body {
+        flex: 1;
+        padding: 10px 12px 8px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .layer-card {
+        display: grid;
+        grid-template-columns: 36px 1fr;
+        gap: 10px;
+        align-items: start;
+        padding: 9px 11px;
+        border: 1px solid var(--line-light);
+        background: var(--trina-blue-tint);
+        border-radius: 4px;
+      }
+
+      .layer-card.primary-layer {
+        background: linear-gradient(90deg, #e7f3fc 0%, #f5fafe 100%);
+        border-color: #b7d7f0;
+      }
+
+      .layer-num {
+        width: 34px;
+        height: 34px;
+        border-radius: 4px;
+        background: var(--trina-blue);
+        color: #fff;
+        font-size: 14px;
+        font-weight: 800;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-variant-numeric: tabular-nums;
+        margin-top: 1px;
+      }
+
+      .layer-card.primary-layer .layer-num {
+        background: var(--trina-blue-deep);
+      }
+
+      .layer-title-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 3px;
+      }
+
+      .layer-title {
+        font-size: 13.5px;
+        font-weight: 800;
+        color: var(--trina-blue-deep);
+      }
+
+      .layer-budget {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--trina-blue);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .layer-desc {
+        font-size: 11.4px;
+        line-height: 1.48;
+        color: var(--ink-body);
+      }
+
+      .layer-footer {
+        background: var(--trina-blue);
+        color: #fff;
+        font-size: 11.5px;
+        font-weight: 600;
+        text-align: center;
+        padding: 5px 10px;
+        border-radius: 3px;
+        letter-spacing: 0.3px;
+      }
+
+      /* Right column: Gantt table */
+      .gantt-wrap {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      table.gantt {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 11.5px;
+      }
+
+      table.gantt thead th {
+        background: #edf5fc;
+        color: var(--trina-blue-deep);
+        font-weight: 700;
+        font-size: 11.5px;
+        padding: 7px 6px;
+        border-bottom: 1.5px solid #bdd6ec;
+        border-right: 1px solid #e1ecf5;
+        text-align: center;
+      }
+
+      table.gantt thead th:first-child {
+        text-align: left;
+        padding-left: 10px;
+      }
+
+      table.gantt thead th:last-child {
+        text-align: left;
+        padding-left: 8px;
+        border-right: none;
+      }
+
+      table.gantt tbody tr {
+        border-bottom: 1px solid #e7eff6;
+      }
+
+      table.gantt tbody tr:nth-child(even) {
+        background: #f9fcff;
+      }
+
+      table.gantt tbody tr.highlight-row {
+        background: #f0f7fd;
+      }
+
+      table.gantt tbody td {
+        padding: 9px 6px;
+        vertical-align: middle;
+        border-right: 1px solid #eef4f9;
+        color: var(--ink-body);
+        line-height: 1.35;
+      }
+
+      table.gantt tbody td:first-child {
+        padding-left: 10px;
+      }
+
+      table.gantt tbody td:last-child {
+        padding-left: 8px;
+        border-right: none;
+        font-size: 11px;
+      }
+
+      .proj-name {
+        font-weight: 700;
+        color: var(--ink-strong);
+        font-size: 11.8px;
+        line-height: 1.32;
+      }
+
+      .proj-meta {
+        font-size: 10.2px;
+        color: var(--ink-muted);
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .budget-cell {
+        text-align: center;
+        font-weight: 800;
+        color: var(--trina-blue-deep);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Quarter bar cells */
+      .q-cell {
+        padding: 0 2px !important;
+        position: relative;
+      }
+
+      .bar-track {
+        height: 10px;
+        width: 100%;
+        background: transparent;
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      .bar-fill {
+        height: 9px;
+        width: 100%;
+        background: linear-gradient(90deg, #1682d6 0%, #0b6cb8 100%);
+        border-radius: 2px;
+      }
+
+      .bar-fill.alt {
+        background: linear-gradient(90deg, #0a4d87 0%, #116cb5 100%);
+      }
+
+      .bar-fill.soft {
+        background: linear-gradient(90deg, #4da3e3 0%, #2788d1 100%);
+      }
+
+      .bar-fill.left-round {
+        border-radius: 2px 0 0 2px;
+      }
+
+      .bar-fill.mid {
+        border-radius: 0;
+      }
+
+      .bar-fill.right-round {
+        border-radius: 0 2px 2px 0;
+      }
+
+      .bar-fill.partial-66 {
+        width: 68%;
+        border-radius: 0 2px 2px 0;
+      }
+
+      .diamond {
+        position: absolute;
+        right: -4px;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        background: var(--trina-orange);
+        border: 1.5px solid #fff;
+        transform: translateY(-50%) rotate(45deg);
+        z-index: 2;
+      }
+
+      .diamond.at-66 {
+        right: calc(32% - 5px);
+      }
+
+      .diamond.at-center {
+        right: calc(50% - 5px);
+      }
+
+      .gantt-legend {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 7px 12px;
+        background: #f6faff;
+        border-top: 1px solid var(--line-light);
+        font-size: 10.6px;
+        color: #54697d;
+        gap: 10px;
+      }
+
+      .legend-items {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        white-space: nowrap;
+      }
+
+      .legend-swatch {
+        display: inline-block;
+        width: 14px;
+        height: 7px;
+        border-radius: 2px;
+        background: var(--trina-blue);
+        vertical-align: middle;
+        margin-right: 4px;
+      }
+
+      .legend-diamond {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        background: var(--trina-orange);
+        transform: rotate(45deg);
+        vertical-align: middle;
+        margin-right: 4px;
+      }
+
+      /* Bottom strip: Synergy + KPI alignment + Risks */
+      .bottom-strip {
+        position: relative;
+        z-index: 3;
+        display: grid;
+        grid-template-columns: 1.12fr 0.88fr 1.25fr;
+        gap: 12px;
+        height: 82px;
+        margin-bottom: 8px;
+      }
+
+      .info-box {
+        border: 1px solid var(--line);
+        background: #f8fbfe;
+        border-radius: 4px;
+        padding: 8px 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .info-box-title {
+        font-size: 11.8px;
+        font-weight: 800;
+        color: var(--trina-blue-deep);
+        margin-bottom: 4px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .info-box-title .tag-line {
+        display: inline-block;
+        width: 3px;
+        height: 11px;
+        background: var(--trina-blue);
+        border-radius: 1px;
+      }
+
+      .info-box-title .tag-line.orange {
+        background: var(--trina-orange);
+      }
+
+      .info-box p {
+        font-size: 10.9px;
+        line-height: 1.48;
+        color: #3d4f60;
+      }
+
+      .info-box strong {
+        color: var(--ink-strong);
+      }
+
+      /* Footer */
+      .footer {
+        position: relative;
+        z-index: 3;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 26px;
+        margin-top: auto;
+        font-size: 10px;
+      }
+
+      .footer-left {
+        color: #6b7d8e;
+      }
+
+      .footer-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .confidential {
+        color: #b4534f;
+        font-size: 9.5px;
+        letter-spacing: 0.2px;
+      }
+
+      .page-num {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--trina-blue);
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .vertical-copy {
+        position: absolute;
+        right: 8px;
+        bottom: 46px;
+        writing-mode: vertical-rl;
+        font-size: 7.5px;
+        color: #9aa8b6;
+        letter-spacing: 0.4px;
+        pointer-events: none;
+      }
+
+      /* Print / Export as exact single-page 16:9 PDF */
+      @media print {
+        @page {
+          size: 1280px 720px;
+          margin: 0;
+        }
+        html,
+        body {
+          width: 1280px;
+          height: 720px;
+          background: #fff;
+          overflow: visible;
+        }
+        .toolbar {
+          display: none !important;
+        }
+        .stage {
+          padding-top: 0;
+          width: 1280px;
+          height: 720px;
+        }
+        .slide {
+          transform: none !important;
+          box-shadow: none !important;
+          print-color-adjust: exact;
+          -webkit-print-color-adjust: exact;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <span class="toolbar-hint">16:9 单页 PPT（第 19 页）· 按 Ctrl/Cmd + P 另存为 PDF</span>
+      <button type="button" id="btnFullscreen">全屏预览</button>
+      <a
+        href="/slide19-ontology-data.pptx"
+        download="slide19-ontology-data.pptx"
+        style="display:inline-flex;align-items:center;border:1px solid #0b6cb8;background:#fff;color:#0b6cb8;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;"
+      >下载 PPT (.pptx)</a>
+      <button type="button" class="primary" id="btnPrint">导出 PDF / 打印</button>
+    </div>
+
+    <div class="stage">
+      <article class="slide" id="slideCanvas" aria-label="重点工作方向② 本体+数据">
+        <!-- Trina Solar top-left signature geometry -->
+        <div class="corner-ribbon" aria-hidden="true"></div>
+        <div class="corner-circle" aria-hidden="true"></div>
+
+        <!-- Header -->
+        <header class="header">
+          <div class="title-group">
+            <h1>
+              重点工作方向② 本体+数据
+              <span class="sub-tag">2027年经营计划 · 数据管理部门</span>
+            </h1>
+            <div class="subtitle">
+              <span class="flow-pill">语义统一</span>
+              <span class="arrow">→</span>
+              <span class="flow-pill">本体建模</span>
+              <span class="arrow">→</span>
+              <span class="flow-pill">高质量数据供给</span>
+              <span class="arrow">→</span>
+              <span>赋能 AI 员工“懂业务、能决策”，构建企业知识大脑</span>
+            </div>
+          </div>
+
+          <div class="header-right">
+            <div class="trina-logo" aria-label="Trinasolar 天合光能">
+              <div class="trina-logo-en">
+                <span class="t">Tr</span><span class="dot">i</span><span class="t">na</span><span class="solar">solar</span>
+              </div>
+              <div class="trina-logo-zh">天合光能</div>
+            </div>
+            <div class="owner-tag">
+              <span class="owner-dot" aria-hidden="true"></span>
+              责任人：聂胜波、费敏
+            </div>
+          </div>
+        </header>
+
+        <!-- Row 1: 4 Executive KPI cards -->
+        <section class="kpi-row" aria-label="核心目标与预算概览">
+          <div class="kpi-card accent">
+            <div class="kpi-label">
+              <span>指标数据自动化率</span>
+              <span>公司级共担 · P7</span>
+            </div>
+            <div class="kpi-value">70% / 80% / 90%</div>
+            <div class="kpi-note">1H 与全年同口径：门槛 70% · 基准 80% · 挑战 90%</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">
+              <span>AI数据服务能力建设</span>
+              <span>组织绩效 · P8</span>
+            </div>
+            <div class="kpi-value">5%<small>权重</small></div>
+            <div class="kpi-note">1H 完成设计 DCP 评审 · 2H 完成试点项目场景试运行</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">
+              <span>统建治理类预算</span>
+              <span>P16 清单</span>
+            </div>
+            <div class="kpi-value">345<small>万元 / 5 项</small></div>
+            <div class="kpi-note">含本体平台 80 万、合规安全 30 万、底座 235 万</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label">
+              <span>其中 AI 专项预算</span>
+              <span>P15 清单</span>
+            </div>
+            <div class="kpi-value">110<small>万元 / 2 项</small></div>
+            <div class="kpi-note">本体建模平台 80 万 + 全球数据合规+AI 30 万</div>
+          </div>
+        </section>
+
+        <!-- Row 2: Main 2-column content -->
+        <section class="main-grid">
+          <!-- Left column: 4 layered workstreams -->
+          <div class="panel">
+            <div class="panel-header">
+              <span>四大核心建设板块</span>
+              <span class="hint">以本体建模为抓手 · 夯实数据底座</span>
+            </div>
+            <div class="layers-body">
+              <div class="layer-card primary-layer">
+                <div class="layer-num">01</div>
+                <div>
+                  <div class="layer-title-row">
+                    <div class="layer-title">本体建模平台与语义统一</div>
+                    <div class="layer-budget">80万</div>
+                  </div>
+                  <div class="layer-desc">
+                    建设企业数据本体建模管理平台，统一业务对象、关系、规则与口径，为 AI 员工构建可调用、可溯源的“企业知识大脑”。
+                  </div>
+                </div>
+              </div>
+
+              <div class="layer-card">
+                <div class="layer-num">02</div>
+                <div>
+                  <div class="layer-title-row">
+                    <div class="layer-title">高质量数据集与数据服务供给</div>
+                    <div class="layer-budget">30万</div>
+                  </div>
+                  <div class="layer-desc">
+                    聚焦财经、人力、质量域建设高质量数据集，支撑重点 AI 试点场景落地；以非手工指标卡占比牵引自动化率达标。
+                  </div>
+                </div>
+              </div>
+
+              <div class="layer-card">
+                <div class="layer-num">03</div>
+                <div>
+                  <div class="layer-title-row">
+                    <div class="layer-title">主数据与数据底座自主可控</div>
+                    <div class="layer-budget">205万</div>
+                  </div>
+                  <div class="layer-desc">
+                    推进主数据管理与系统自研替代（100万），统筹数据平台开发运维外包资源池（105万），保障平台稳定运行与敏捷交付。
+                  </div>
+                </div>
+              </div>
+
+              <div class="layer-card">
+                <div class="layer-num">04</div>
+                <div>
+                  <div class="layer-title-row">
+                    <div class="layer-title">全球数据合规与安全护栏</div>
+                    <div class="layer-budget">30万</div>
+                  </div>
+                  <div class="layer-desc">
+                    建设全球数据合规安全管理平台+AI，面向跨境业务与智能体调用，落实分级分类、权限管控与安全审计底线。
+                  </div>
+                </div>
+              </div>
+
+              <div class="layer-footer">
+                AI 转型底座能力支撑 · 与 AI 中台（权重 15%）及 AI 员工建设深度协同
+              </div>
+            </div>
+          </div>
+
+          <!-- Right column: 2027 Projects & Q1-Q4 Milestone Gantt -->
+          <div class="panel">
+            <div class="panel-header">
+              <span>2027 年重点项目与季度里程碑</span>
+              <span class="hint">对齐第 15、16 页预算与合同节点</span>
+            </div>
+            <div class="gantt-wrap">
+              <table class="gantt">
+                <colgroup>
+                  <col style="width: 34%;" />
+                  <col style="width: 8.5%;" />
+                  <col style="width: 8.5%;" />
+                  <col style="width: 8.5%;" />
+                  <col style="width: 8.5%;" />
+                  <col style="width: 8.5%;" />
+                  <col style="width: 23.5%;" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>项目名称（来源页）</th>
+                    <th>预算</th>
+                    <th>Q1</th>
+                    <th>Q2</th>
+                    <th>Q3</th>
+                    <th>Q4</th>
+                    <th>关键交付与节点</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="highlight-row">
+                    <td>
+                      <div class="proj-name">企业数据本体建模管理平台建设</div>
+                      <div class="proj-meta">P16/P15 · 三级 · 合同 4/1</div>
+                    </td>
+                    <td class="budget-cell">80万</td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill alt left-round"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill alt mid"></div><span class="diamond"></span></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill alt partial-66"></div><span class="diamond at-66"></span></div></td>
+                    <td class="q-cell"></td>
+                    <td>Q1 立项 DCP；<strong>8/30</strong> 完成本体平台建设交付</td>
+                  </tr>
+
+                  <tr>
+                    <td>
+                      <div class="proj-name">高质量数据集建设（财经/人力/质量）</div>
+                      <div class="proj-meta">P16 · 四级 · 合同 2/15</div>
+                    </td>
+                    <td class="budget-cell">30万</td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill left-round"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill mid"></div><span class="diamond"></span></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill mid"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill right-round"></div><span class="diamond"></span></div></td>
+                    <td>Q1 合同启动；分域供给 AI 试点，年底完成</td>
+                  </tr>
+
+                  <tr>
+                    <td>
+                      <div class="proj-name">主数据管理与系统自研替代项目</div>
+                      <div class="proj-meta">P16 · 三级 · 合同 3/15</div>
+                    </td>
+                    <td class="budget-cell">100万</td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill left-round"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill mid"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill mid"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill right-round"></div><span class="diamond"></span></div></td>
+                    <td>Q2–Q3 自研开发迁移；<strong>12/30</strong> 替代收官</td>
+                  </tr>
+
+                  <tr>
+                    <td>
+                      <div class="proj-name">数据管理平台开发与运维外包资源池</div>
+                      <div class="proj-meta">P16 · 四级 · 合同 3/15</div>
+                    </td>
+                    <td class="budget-cell">105万</td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill left-round"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill mid"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill mid"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill right-round"></div><span class="diamond"></span></div></td>
+                    <td>全年保障存量数据平台运行与敏捷迭代</td>
+                  </tr>
+
+                  <tr>
+                    <td>
+                      <div class="proj-name">全球数据合规安全管理平台+AI建设</div>
+                      <div class="proj-meta">P16/P15 · 三级 · 合同 2/20</div>
+                    </td>
+                    <td class="budget-cell">30万</td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill left-round"></div></div></td>
+                    <td class="q-cell"><div class="bar-track"><div class="bar-fill right-round"></div><span class="diamond"></span></div></td>
+                    <td class="q-cell"></td>
+                    <td class="q-cell"></td>
+                    <td>Q1 签约启动；<strong>6/30</strong> 完成平台上线交付</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <div class="gantt-legend">
+                <div class="legend-items">
+                  <span><i class="legend-swatch"></i>实施周期</span>
+                  <span><i class="legend-diamond"></i>关键评审 / 交付节点</span>
+                </div>
+                <div>口径说明：本部门统建数据管理（治理类）共 <strong>5 项</strong>，合计 <strong>345万</strong>（含 AI 专项 2 项 / <strong>110万</strong>）</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Row 3: Synergy + KPI alignment + Risks -->
+        <section class="bottom-strip">
+          <div class="info-box">
+            <div class="info-box-title"><span class="tag-line"></span>与 AI Captain 协作机制（P5）</div>
+            <p>
+              践行“<strong>Captain 找机会定方向 + 数据团队造底座保供给</strong>”，在 8 步流程的<strong>方案设计（第5步）</strong>与<strong>运营迭代（第8步）</strong>共同负责；引入战略合作伙伴共创共建本体方法论。
+            </p>
+          </div>
+
+          <div class="info-box">
+            <div class="info-box-title"><span class="tag-line"></span>考核与验收闭环（P7 / P8）</div>
+            <p>
+              <strong>1H：</strong>完成 AI 数据服务能力设计 DCP 评审，指标自动化率达 70%/80%/90%。<br />
+              <strong>2H：</strong>完成试点项目与场景试运行，支撑 AI 平台 AR3 评审落地。
+            </p>
+          </div>
+
+          <div class="info-box">
+            <div class="info-box-title"><span class="tag-line orange"></span>关键风险与应对措施（P18）</div>
+            <p>
+              <strong>① 价值兑现风险：</strong>以“价值/成熟度”双维评估与“十二道必答题”筛选首批试点域。
+              <strong>② 选型重复建设：</strong>坚持“适当领先”，避免本体平台与数据底座重复造轮子。
+              <strong>③ 核心人才流失：</strong>强化保留激励，结合 FDE 实战与 Skill 沉淀降低个体依赖。
+            </p>
+          </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="footer">
+          <div class="footer-left">数据来源：《流程数字化 2027年经营计划》（2026年12月18日）第 3、5、6、7、8、15、16、18、19 页</div>
+          <div class="footer-right">
+            <span class="confidential">Trina Solar Confidential, Top Secret / 绝密</span>
+            <div class="page-num">19</div>
+          </div>
+        </footer>
+
+        <div class="vertical-copy" aria-hidden="true">© 2023 Trina Solar. All rights reserved.</div>
+      </article>
+    </div>
+
+    <script>
+      (function () {
+        const slide = document.getElementById('slideCanvas');
+        const btnPrint = document.getElementById('btnPrint');
+        const btnFullscreen = document.getElementById('btnFullscreen');
+
+        function fitSlide() {
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const topMargin = document.fullscreenElement ? 16 : 64;
+          const scale = Math.min((vw - 32) / 1280, (vh - topMargin) / 720, 1.35);
+          slide.style.transform = 'scale(' + Math.max(scale, 0.2) + ')';
+        }
+
+        window.addEventListener('resize', fitSlide);
+        document.addEventListener('fullscreenchange', fitSlide);
+        fitSlide();
+
+        btnPrint.addEventListener('click', function () {
+          window.print();
+        });
+
+        btnFullscreen.addEventListener('click', function () {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(function () {});
+          } else {
+            document.exitFullscreen().catch(function () {});
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

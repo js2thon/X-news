@@ -11,11 +11,14 @@ const ALLOWED_CONTENT_TYPES = [
   'image/webp',
   'image/gif',
   'video/mp4',
+  'video/x-mp4',
   'video/webm',
+  'video/quicktime',
   'application/octet-stream',
 ];
 
-const RANGE_HEADER_RE = /^bytes=\d*-\d*$/;
+const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
+const RANGE_HEADER_RE = /^bytes=(?:\d+-\d*|-\d+)$/;
 const MAX_REDIRECTS = 3;
 
 function isAllowedContentType(contentType: string | null, hostname: string): boolean {
@@ -25,6 +28,12 @@ function isAllowedContentType(contentType: string | null, hostname: string): boo
     return hostname === 'video.twimg.com';
   }
   return ALLOWED_CONTENT_TYPES.includes(base);
+}
+
+function isVideoContentType(contentType: string | null, hostname: string): boolean {
+  if (hostname === 'video.twimg.com') return true;
+  if (!contentType) return false;
+  return contentType.split(';')[0].trim().toLowerCase().startsWith('video/');
 }
 
 export async function handleMediaProxy(req: Request, res: Response): Promise<void> {
@@ -39,9 +48,11 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
     return;
   }
 
+  const isHead = req.method.toUpperCase() === 'HEAD';
   const requestHeaders: Record<string, string> = {
     'User-Agent': APP_CONFIG.userAgent,
     Accept: 'image/avif,image/webp,image/apng,image/*,video/mp4,video/*;q=0.9,*/*;q=0.8',
+    'Accept-Encoding': 'identity',
   };
 
   const rangeHeader = req.headers.range;
@@ -50,8 +61,15 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
   }
 
   const abortController = new AbortController();
-  const timeoutId = setTimeout(() => abortController.abort(), APP_CONFIG.mediaTimeoutMs);
-  req.on('close', () => {
+  let idleTimeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  const resetIdleTimeout = () => {
+    if (idleTimeoutId) clearTimeout(idleTimeoutId);
+    idleTimeoutId = setTimeout(() => abortController.abort(), APP_CONFIG.mediaTimeoutMs);
+  };
+
+  resetIdleTimeout();
+  res.on('close', () => {
     if (!res.writableEnded) {
       abortController.abort();
     }
@@ -63,7 +81,7 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
 
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       const candidate = await undiciFetch(currentUrl.toString(), {
-        method: 'GET',
+        method: isHead ? 'HEAD' : 'GET',
         headers: requestHeaders,
         redirect: 'manual',
         dispatcher: network.dispatcher,
@@ -73,7 +91,7 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
         if (reprobed && reprobed.proxyUrl !== network.proxyUrl) {
           network = reprobed;
           return undiciFetch(currentUrl!.toString(), {
-            method: 'GET',
+            method: isHead ? 'HEAD' : 'GET',
             headers: requestHeaders,
             redirect: 'manual',
             dispatcher: network.dispatcher,
@@ -82,6 +100,8 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
         }
         throw err;
       });
+
+      resetIdleTimeout();
 
       if (candidate.status >= 300 && candidate.status < 400) {
         const location = candidate.headers.get('location');
@@ -115,21 +135,25 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
       return;
     }
 
+    const hostname = currentUrl.hostname.toLowerCase();
     const contentType = upstreamRes.headers.get('content-type');
-    if (!isAllowedContentType(contentType, currentUrl.hostname.toLowerCase())) {
+    if (!isAllowedContentType(contentType, hostname)) {
       res.status(415).json({ code: 415, message: '不支持的媒体内容类型' });
       return;
     }
 
+    const isVideo = isVideoContentType(contentType, hostname);
+    const maxBytes = isVideo ? APP_CONFIG.mediaMaxBytes : Math.min(APP_CONFIG.mediaMaxBytes, MAX_IMAGE_BYTES);
+
     const declaredLengthRaw = upstreamRes.headers.get('content-length');
     const declaredLength = declaredLengthRaw ? Number.parseInt(declaredLengthRaw, 10) : NaN;
-    if (Number.isFinite(declaredLength) && declaredLength > APP_CONFIG.mediaMaxBytes && upstreamRes.status !== 206) {
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
       res.status(413).json({ code: 413, message: '媒体文件超出代理大小限制' });
       return;
     }
 
     res.status(upstreamRes.status);
-    res.setHeader('Content-Type', contentType || 'application/octet-stream');
+    res.setHeader('Content-Type', contentType || (isVideo ? 'video/mp4' : 'application/octet-stream'));
     res.setHeader('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -139,8 +163,11 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
       const value = upstreamRes.headers.get(headerName);
       if (value) res.setHeader(headerName, value);
     }
+    if (isVideo && !upstreamRes.headers.get('accept-ranges')) {
+      res.setHeader('Accept-Ranges', 'bytes');
+    }
 
-    if (!upstreamRes.body) {
+    if (isHead || !upstreamRes.body) {
       res.end();
       return;
     }
@@ -153,12 +180,13 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
       if (done) break;
       if (!value) continue;
 
+      resetIdleTimeout();
       streamedBytes += value.byteLength;
-      if (streamedBytes > APP_CONFIG.mediaMaxBytes) {
+      if (streamedBytes > maxBytes) {
         await reader.cancel();
         if (!res.headersSent) {
           res.status(413).json({ code: 413, message: '媒体流超出大小限制' });
-        } else {
+        } else if (!res.writableEnded) {
           res.end();
         }
         return;
@@ -171,7 +199,9 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
       }
     }
 
-    res.end();
+    if (!res.writableEnded) {
+      res.end();
+    }
   } catch (err) {
     if (!res.headersSent) {
       const isAbort = err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError');
@@ -183,6 +213,6 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
       res.end();
     }
   } finally {
-    clearTimeout(timeoutId);
+    if (idleTimeoutId) clearTimeout(idleTimeoutId);
   }
 }

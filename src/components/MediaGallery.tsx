@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Film, ImageOff, Maximize2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Film, ImageOff, Maximize2, RotateCw } from 'lucide-react';
 import type { FxMedia, FxPhoto, FxVideo } from '../types/fxtwitter';
-import { formatDuration, isSafeHttpUrl, pickBestVideoUrl, toProxyMediaUrl } from '../utils/formatters';
+import { formatDuration, getVideoCandidateUrls, isSafeHttpUrl, toProxyMediaUrl } from '../utils/formatters';
 
 interface MediaGalleryProps {
   media?: FxMedia;
@@ -60,16 +60,47 @@ function PhotoFrame({
 }
 
 function VideoFrame({ video, compact }: { video: FxVideo; compact?: boolean }) {
-  const [failed, setFailed] = useState(false);
-  const videoUrl = toProxyMediaUrl(pickBestVideoUrl(video));
+  const candidates = useMemo(() => {
+    return getVideoCandidateUrls(video)
+      .map((u) => toProxyMediaUrl(u))
+      .filter((u): u is string => Boolean(u));
+  }, [video]);
+
+  const [candidateIndex, setCandidateIndex] = useState(0);
+  const [retryKey, setRetryKey] = useState(0);
+
+  const videoUrl = candidates[candidateIndex] ?? null;
   const posterUrl = toProxyMediaUrl(video.thumbnail_url) ?? undefined;
   const durationLabel = formatDuration(video.duration);
 
-  if (!videoUrl || failed) {
+  const handleVideoError = () => {
+    if (candidateIndex + 1 < candidates.length) {
+      setCandidateIndex((prev) => prev + 1);
+    } else {
+      setCandidateIndex(candidates.length);
+    }
+  };
+
+  const handleRetry = () => {
+    setCandidateIndex(0);
+    setRetryKey((prev) => prev + 1);
+  };
+
+  if (!videoUrl) {
     return (
-      <div className="aspect-video w-full rounded-lg bg-[#F2F2EE] border border-[#E6E6E2] flex flex-col items-center justify-center gap-2 text-[#6B6B66]">
+      <div className="aspect-video w-full rounded-lg bg-[#F2F2EE] border border-[#E6E6E2] flex flex-col items-center justify-center gap-2.5 text-[#6B6B66] p-4">
         <Film className="w-5 h-5" aria-hidden="true" />
-        <span className="text-xs">视频流暂时无法播放，请前往 X 查看</span>
+        <span className="text-xs text-center">视频流暂时无法播放，请重试或前往 X 查看</span>
+        {candidates.length > 0 && (
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-[#D4D4CE] bg-white hover:bg-[#FAFAFA] text-[12px] text-[#111110] transition-colors cursor-pointer"
+          >
+            <RotateCw className="w-3.5 h-3.5" aria-hidden="true" />
+            重试加载
+          </button>
+        )}
       </div>
     );
   }
@@ -77,12 +108,13 @@ function VideoFrame({ video, compact }: { video: FxVideo; compact?: boolean }) {
   return (
     <div className="relative overflow-hidden rounded-lg border border-[#E6E6E2] bg-black">
       <video
+        key={`${videoUrl}-${retryKey}`}
         src={videoUrl}
         poster={posterUrl}
         controls
         playsInline
         preload="metadata"
-        onError={() => setFailed(true)}
+        onError={handleVideoError}
         className={`w-full block ${compact ? 'max-h-[320px]' : 'max-h-[520px]'} object-contain bg-black`}
       />
       {durationLabel && (

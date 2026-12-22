@@ -46,6 +46,31 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
 
 registerApiRoutes(app);
 
+// Serve standalone single-page PPT HTML & editable PPTX directly before Vite SPA fallback
+app.get('/slide19-ontology-data.html', (_req: Request, res: Response, next: NextFunction) => {
+  const slidePath = path.resolve(APP_CONFIG.projectRoot, 'public', 'slide19-ontology-data.html');
+  if (!fs.existsSync(slidePath)) {
+    next();
+    return;
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.sendFile(slidePath);
+});
+
+app.get('/slide19-ontology-data.pptx', (_req: Request, res: Response, next: NextFunction) => {
+  const pptxPath = path.resolve(APP_CONFIG.projectRoot, 'public', 'slide19-ontology-data.pptx');
+  if (!fs.existsSync(pptxPath)) {
+    next();
+    return;
+  }
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  );
+  res.setHeader('Content-Disposition', 'attachment; filename="slide19-ontology-data.pptx"');
+  res.sendFile(pptxPath);
+});
+
 async function startServer(): Promise<void> {
   const distDir = path.resolve(APP_CONFIG.projectRoot, 'dist');
   const distIndex = path.join(distDir, 'index.html');

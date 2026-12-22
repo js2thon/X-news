@@ -110,19 +110,53 @@ export function formatDuration(seconds?: number): string {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 }
 
-export function pickBestVideoUrl(video: FxVideo): string | null {
+export function getVideoCandidateUrls(video: FxVideo): string[] {
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const add = (raw: string | null | undefined) => {
+    if (!isSafeHttpUrl(raw)) return;
+    if (seen.has(raw)) return;
+    seen.add(raw);
+    candidates.push(raw);
+  };
+
   const mp4Formats = (video.formats ?? []).filter(
     (f) => f.container === 'mp4' && isSafeHttpUrl(f.url) && typeof f.bitrate === 'number'
   );
+
   if (mp4Formats.length > 0) {
-    // Prefer balanced bitrate around 1-3 Mbps (typically 720p) for fast smooth playback
-    const sorted = [...mp4Formats].sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0));
-    const balanced = sorted.find((f) => (f.bitrate ?? 0) >= 1_500_000 && (f.bitrate ?? 0) <= 4_000_000);
-    if (balanced) return balanced.url;
-    const mid = sorted[Math.min(Math.floor(sorted.length / 2), sorted.length - 1)];
-    if (mid) return mid.url;
+    const h264Formats = mp4Formats.filter(
+      (f) => !f.codec || f.codec.toLowerCase() === 'h264' || f.codec.toLowerCase().startsWith('avc')
+    );
+    const pool = h264Formats.length > 0 ? h264Formats : mp4Formats;
+    const sorted = [...pool].sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0));
+
+    const isLongVideo = typeof video.duration === 'number' && video.duration > 240;
+    const preferred = isLongVideo
+      ? sorted.find((f) => (f.bitrate ?? 0) >= 600_000 && (f.bitrate ?? 0) <= 1_500_000) ||
+        sorted.find((f) => (f.bitrate ?? 0) >= 1_500_000 && (f.bitrate ?? 0) <= 4_000_000) ||
+        sorted[0]
+      : sorted.find((f) => (f.bitrate ?? 0) >= 1_500_000 && (f.bitrate ?? 0) <= 4_000_000) ||
+        sorted[Math.min(Math.floor(sorted.length / 2), sorted.length - 1)];
+
+    add(preferred?.url);
+    // Fall back from lighter streams up to higher bitrate ones if primary stream errors out
+    for (const f of sorted) {
+      if ((f.bitrate ?? 0) < (preferred?.bitrate ?? Infinity)) {
+        add(f.url);
+      }
+    }
+    for (const f of sorted) {
+      add(f.url);
+    }
   }
-  return isSafeHttpUrl(video.url) ? video.url : null;
+
+  add(video.url);
+  return candidates;
+}
+
+export function pickBestVideoUrl(video: FxVideo): string | null {
+  return getVideoCandidateUrls(video)[0] ?? null;
 }
 
 export function getStatusKindLabel(status: FxStatus): string {
