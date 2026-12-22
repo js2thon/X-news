@@ -1,5 +1,6 @@
 import { listCachedStatusEntries } from './cache.ts';
 import { getUpstreamActor, requestFxTwitter } from './fxClient.ts';
+import { searchGlobalXDiscovery } from './globalDiscovery.ts';
 import { isValidCursor } from './validation.ts';
 
 export const DEFAULT_TRACKED_HANDLES = ['elonmusk', 'SpaceX', 'Tesla', 'grok', 'Starlink'] as const;
@@ -20,7 +21,7 @@ export interface SearchOptions {
 }
 
 export interface SearchMeta {
-  searchMode: 'native' | 'index';
+  searchMode: 'native' | 'global-discovery' | 'index';
   source: string;
   endpoint: string;
   scannedCount: number;
@@ -28,6 +29,8 @@ export interface SearchMeta {
   replyMatchesHidden: number;
   accountsSearched: string[];
   expandedTerms: string[];
+  discoverySource?: string;
+  globalDiscoveredCount?: number;
   elapsedMs: number;
   fetchedAt: string;
   notice?: string;
@@ -337,33 +340,56 @@ export async function executeSearch(options: SearchOptions): Promise<SearchExecu
     nativeStatus = 503;
   }
 
-  // 2. Fallback when FxTwitter /2/search is unavailable: controlled-concurrency deep timeline + disk snapshot index.
-  const accountsToSearch =
+  // 2. True global X discovery (key-free) + FxTwitter hydration, paired with instant local snapshot index.
+  const globalPromise = searchGlobalXDiscovery({
+    query: options.query,
+    expandedTerms,
+    scope: options.scope,
+    handle: options.handle,
+    maxResults: Math.min(Math.max(options.limit, 20), 28),
+    bypassCache: options.bypassCache,
+  }).catch((err) => ({
+    items: [] as Array<Record<string, unknown>>,
+    discoveredRefs: 0,
+    hydratedCount: 0,
+    discoverySource: 'Google News X 索引 + FxTwitter 详情补全',
+    queriesUsed: [] as string[],
+    elapsedMs: 0,
+    error: err instanceof Error ? err.message : '全站检索失败',
+  }));
+
+  // For single-account scope, also fetch the account's live timeline concurrently for immediate recency coverage.
+  const accountLivePromise =
     options.scope === 'account'
-      ? [options.handle]
-      : Array.from(new Set([...DEFAULT_TRACKED_HANDLES, options.handle]));
+      ? fetchAccountDeep(options.handle, options.pages, Boolean(options.bypassCache)).catch((err) => ({
+          items: [] as Array<Record<string, unknown>>,
+          lastError: err instanceof Error ? err.message : '请求失败',
+        }))
+      : null;
 
-  const liveBatches = await mapWithConcurrency(
-    accountsToSearch,
-    4,
-    (acct) =>
-      fetchAccountDeep(
-        acct,
-        options.scope === 'account' ? options.pages : 1,
-        Boolean(options.bypassCache)
-      ).catch((err) => ({
-        items: [] as Array<Record<string, unknown>>,
-        lastError: err instanceof Error ? err.message : '请求失败',
-      }))
-  );
+  const [globalResult, accountLive] = await Promise.all([
+    globalPromise,
+    accountLivePromise ?? Promise.resolve(null),
+  ]);
 
+  const globalItemIds = new Set<string>();
   const uniqueMap = new Map<string, Record<string, unknown>>();
-  let firstError: string | null = null;
-  for (const batch of liveBatches) {
-    if (!firstError && batch.lastError) {
-      firstError = batch.lastError;
+  let firstError: string | null = globalResult.error;
+
+  for (const item of globalResult.items) {
+    const id = typeof item.id === 'string' ? item.id : '';
+    if (id && !uniqueMap.has(id)) {
+      uniqueMap.set(id, item);
+      globalItemIds.add(id);
     }
-    for (const item of batch.items) {
+  }
+
+  // Merge single-account live timeline when searching one handle
+  if (accountLive) {
+    if (!firstError && accountLive.lastError) {
+      firstError = accountLive.lastError;
+    }
+    for (const item of accountLive.items) {
       const id = typeof item.id === 'string' ? item.id : '';
       if (id && !uniqueMap.has(id)) {
         uniqueMap.set(id, item);
@@ -371,14 +397,17 @@ export async function executeSearch(options: SearchOptions): Promise<SearchExecu
     }
   }
 
-  // Also index previously cached disk/memory timeline snapshots
+  // Also index previously cached disk/memory timeline snapshots (instant, zero network cost)
   const cachedSnapshots = listCachedStatusEntries();
   const targetHandleLower = options.handle.toLowerCase();
+  const localPool: Array<Record<string, unknown>> = [];
+  const seenLocalIds = new Set<string>();
+
   for (const snapshot of cachedSnapshots) {
     const items = extractItemsFromPayload(snapshot.payload);
     for (const item of items) {
       const id = typeof item.id === 'string' ? item.id : '';
-      if (!id || uniqueMap.has(id)) continue;
+      if (!id || uniqueMap.has(id) || seenLocalIds.has(id)) continue;
 
       if (options.scope === 'account') {
         const author = (item.author ?? {}) as Record<string, unknown>;
@@ -390,7 +419,46 @@ export async function executeSearch(options: SearchOptions): Promise<SearchExecu
         if (!authorMatch && !repostMatch) continue;
       }
 
+      seenLocalIds.add(id);
+      localPool.push(item);
       uniqueMap.set(id, item);
+    }
+  }
+
+  // Track which items came from account timeline or local snapshots (need keyword filter)
+  const trackedAccountsSearched = new Set<string>(
+    options.scope === 'account' ? [options.handle] : []
+  );
+
+  // 3. Fallback to live tracked timelines when global discovery returned very few results in site-wide mode.
+  let usedTrackedFallback = false;
+  if (options.scope === 'all' && globalResult.items.length < 5) {
+    usedTrackedFallback = true;
+    const accountsToSearch = Array.from(new Set([...DEFAULT_TRACKED_HANDLES, options.handle]));
+    for (const acct of accountsToSearch) {
+      trackedAccountsSearched.add(acct);
+    }
+
+    const liveBatches = await mapWithConcurrency(
+      accountsToSearch,
+      4,
+      (acct) =>
+        fetchAccountDeep(acct, 1, Boolean(options.bypassCache)).catch((err) => ({
+          items: [] as Array<Record<string, unknown>>,
+          lastError: err instanceof Error ? err.message : '请求失败',
+        }))
+    );
+
+    for (const batch of liveBatches) {
+      if (!firstError && batch.lastError) {
+        firstError = batch.lastError;
+      }
+      for (const item of batch.items) {
+        const id = typeof item.id === 'string' ? item.id : '';
+        if (id && !uniqueMap.has(id)) {
+          uniqueMap.set(id, item);
+        }
+      }
     }
   }
 
@@ -409,63 +477,98 @@ export async function executeSearch(options: SearchOptions): Promise<SearchExecu
       meta: {
         searchMode: 'index',
         source: 'api.fxtwitter.com',
-        endpoint: `/2/search -> deep timeline (0 scanned)`,
+        endpoint: `/2/search -> global discovery + timeline (0 scanned)`,
         scannedCount: 0,
         totalMatches: 0,
         replyMatchesHidden: 0,
-        accountsSearched: accountsToSearch,
+        accountsSearched: Array.from(trackedAccountsSearched),
         expandedTerms,
         elapsedMs: Date.now() - startedAt,
         fetchedAt: new Date().toISOString(),
-        notice: '当前无法连接到 FxTwitter 上游且本地尚无可用缓存快照',
+        notice: '当前无法连接到全站检索索引与 FxTwitter 上游，且本地尚无可用缓存快照',
       },
     };
   }
 
   let replyMatchesHidden = 0;
   const matches: Array<Record<string, unknown>> = [];
+  const matchedHandles = new Set<string>();
 
   for (const item of allScanned) {
     if (options.onlyMedia && !itemHasMedia(item)) continue;
-    const haystack = buildSearchableText(item);
-    const matched = termGroups.every((group) =>
-      group.candidates.some((cand) => haystack.includes(cand))
-    );
-    if (!matched) continue;
+
+    const id = typeof item.id === 'string' ? item.id : '';
+    const isGlobalHit = id !== '' && globalItemIds.has(id);
+
+    // Global discovery items were already matched by the external X full-text search index.
+    // Local snapshot / timeline items are filtered strictly against query term groups.
+    if (!isGlobalHit) {
+      const haystack = buildSearchableText(item);
+      const matched = termGroups.every((group) =>
+        group.candidates.some((cand) => haystack.includes(cand))
+      );
+      if (!matched) continue;
+    }
 
     if (!options.includeReplies && item.replying_to) {
       replyMatchesHidden += 1;
       continue;
     }
+
     matches.push(item);
+    const author = (item.author ?? {}) as Record<string, unknown>;
+    if (typeof author.screen_name === 'string' && author.screen_name) {
+      matchedHandles.add(author.screen_name);
+    }
   }
 
   sortItems(matches, options.sort);
-
   const limited = matches.slice(0, options.limit);
+
+  const usedGlobalMode = globalResult.items.length > 0;
   const noticeParts: string[] = [];
-  if (nativeStatus === 503) {
-    noticeParts.push('FxTwitter 全局搜索当前受上游限制（HTTP 503），已自动切换为跨账号深度时间线与本地快照检索');
+
+  if (usedGlobalMode) {
+    noticeParts.push(
+      `已通过全站 X 检索索引发现 ${globalResult.hydratedCount} 条跨账号真实动态并由 FxTwitter 补全详情${
+        usedTrackedFallback ? '（同时补充了关注账号实时动态）' : ''
+      }`
+    );
+  } else if (nativeStatus === 503) {
+    noticeParts.push('FxTwitter 全局搜索当前受上游限制（HTTP 503），且全站索引暂未返回结果，已自动切换为跨账号深度时间线与本地快照检索');
   } else {
     noticeParts.push('已启用跨账号深度时间线与本地快照检索');
   }
+
   if (expandedTerms.length > 0) {
     noticeParts.push(`已自动关联英文关键词：${expandedTerms.slice(0, 6).join(' / ')}`);
   }
+
+  const accountsSearched = usedGlobalMode
+    ? Array.from(matchedHandles)
+    : options.scope === 'account'
+      ? [options.handle]
+      : Array.from(trackedAccountsSearched);
 
   return {
     status: 200,
     items: limited,
     terms: highlightTerms,
     meta: {
-      searchMode: 'index',
-      source: 'api.fxtwitter.com',
-      endpoint: `/2/search -> fallback deep timeline (${accountsToSearch.length} accounts)`,
-      scannedCount: allScanned.length,
+      searchMode: usedGlobalMode ? 'global-discovery' : 'index',
+      source: usedGlobalMode ? 'Google News X + api.fxtwitter.com' : 'api.fxtwitter.com',
+      endpoint: usedGlobalMode
+        ? `global-discovery (${globalResult.discoveredRefs} refs -> ${globalResult.hydratedCount} hydrated)`
+        : `/2/search -> fallback deep timeline (${accountsSearched.length} accounts)`,
+      scannedCount: usedGlobalMode
+        ? globalResult.hydratedCount + localPool.length
+        : allScanned.length,
       totalMatches: matches.length,
       replyMatchesHidden,
-      accountsSearched: accountsToSearch,
+      accountsSearched,
       expandedTerms,
+      discoverySource: usedGlobalMode ? globalResult.discoverySource : undefined,
+      globalDiscoveredCount: globalResult.hydratedCount,
       elapsedMs: Date.now() - startedAt,
       fetchedAt: new Date().toISOString(),
       notice: noticeParts.join('；'),

@@ -50,14 +50,15 @@ NODE_ENV=production npm start
 - `GET /api/v1/tweets/:handle?limit=10&includeReplies=false&sort=latest`：获取归一化最新动态（支持 `&raw=1` 与 `&cursor=`）
 - `GET /api/v1/media/:handle`：获取含图片/视频的动态列表
 - `GET /api/v1/status/:handle/:id`：查询单条动态详情
-- `GET /api/v1/search?q=Starship&scope=all&sort=latest&limit=30`：关键词检索（支持多关键词与 `"精确短语"`；优先尝试 FxTwitter `/2/search`，受限时自动切换为跨账号深度时间线与本地快照检索）
+- `GET /api/v1/search?q=Starship&scope=all&sort=latest&limit=30`：全站 X 关键词检索（支持中英文、多关键词与 `"精确短语"`；优先尝试 FxTwitter `/2/search`，受限时自动启用免密钥全站 X 索引发现 + FxTwitter 详情补全，并以多账号深度时间线与本地快照作为兜底）
 - `GET /api/v1/trends`：获取实时 X 热搜话题
 - `GET /api/v1/media-proxy?url=<encoded_twimg_https_url>`：代理转发 X 官方图片、头像、横幅与 MP4 视频流
 
 ## 架构目录
 
 - `server/proxyAutoDetect.ts`：跨平台代理自动检测、连通性探测与失败自愈切换
-- `server/search.ts`：混合关键词检索引擎（原生搜索优先 + 多账号深度分页与本地快照兜底）
+- `server/globalDiscovery.ts`：免密钥全站 X 推文发现（Google News `site:x.com` 索引 + 批量解码 + FxTwitter 详情补全）
+- `server/search.ts`：三层混合关键词检索引擎（原生搜索优先 + 全站发现 + 多账号时间线与本地快照兜底）
 - `server/config.ts`：环境变量与默认参数校验
 - `server/validation.ts`：用户名、推文 ID、分页游标与媒体代理域名白名单校验
 - `server/cache.ts`：内存（L1）+ 磁盘（L2）双层快照缓存，支持过期离线兜底

@@ -51,10 +51,10 @@ export function SearchPanel({
     <section className="py-7 border-b border-[#E6E6E2] space-y-5">
       <div>
         <h2 className="font-display text-[22px] font-semibold text-[#111110]">
-          关键词检索 X 动态
+          全站关键词检索 X 动态
         </h2>
         <p className="mt-1 text-[13.5px] text-[#6B6B66]">
-          支持空格多关键词与双引号精确短语（例如 <span className="font-mono text-[#3F3F3B]">&quot;Super Heavy&quot;</span>），自动优先调用 FxTwitter 搜索接口，并在接口受限时无缝切换为跨账号深度时间线与本地快照检索。
+          支持检索全网任意 X 账号的公开动态（支持中英文、空格多关键词与双引号精确短语如 <span className="font-mono text-[#3F3F3B]">&quot;Super Heavy&quot;</span>），并由 FxTwitter 自动补全头像、互动数据与高清媒体。
         </p>
       </div>
 
@@ -104,7 +104,7 @@ export function SearchPanel({
               scope === 'all' ? 'bg-white text-[#111110] shadow-xs' : 'text-[#5C5C58] hover:text-[#111110]'
             }`}
           >
-            全部关注账号
+            全站 X 动态
           </button>
           <button
             type="button"
@@ -205,11 +205,22 @@ export function SearchPanel({
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              已扫描 {searchMeta.accountsSearched.length} 个范围 / {searchMeta.scannedCount} 条真实动态
+              {searchMeta.searchMode === 'global-discovery'
+                ? `全站发现 · 覆盖 ${searchMeta.accountsSearched.length} 个真实 X 账号 / ${searchMeta.scannedCount} 条动态`
+                : `已扫描 ${searchMeta.accountsSearched.length} 个范围 / ${searchMeta.scannedCount} 条真实动态`}
             </span>
             <span aria-hidden="true">·</span>
             <span>{(searchMeta.elapsedMs / 1000).toFixed(2)}s</span>
           </div>
+          {searchMeta.searchMode === 'global-discovery' && searchMeta.accountsSearched.length > 0 && (
+            <p className="text-[#6B6B66]">
+              涉及账号：
+              <span className="font-mono text-[#3F3F3B]">
+                {searchMeta.accountsSearched.slice(0, 8).map((h) => `@${h}`).join(' · ')}
+                {searchMeta.accountsSearched.length > 8 ? ` 等 ${searchMeta.accountsSearched.length} 个` : ''}
+              </span>
+            </p>
+          )}
           {searchMeta.notice && (
             <p className="text-[#6B5720]">{searchMeta.notice}</p>
           )}

@@ -155,7 +155,7 @@ export interface FxStatusesResponse {
 export type FeedTab = 'all' | 'original' | 'media' | 'replies' | 'search';
 
 export interface FxSearchMeta {
-  searchMode: 'native' | 'index';
+  searchMode: 'native' | 'global-discovery' | 'index';
   source: string;
   endpoint: string;
   scannedCount: number;
@@ -163,6 +163,8 @@ export interface FxSearchMeta {
   replyMatchesHidden?: number;
   accountsSearched: string[];
   expandedTerms?: string[];
+  discoverySource?: string;
+  globalDiscoveredCount?: number;
   elapsedMs: number;
   fetchedAt: string;
   notice?: string;

@@ -727,7 +727,7 @@ export default function App() {
                       未找到包含该关键词的动态
                     </p>
                     <p className="text-[13.5px] text-[#6B6B66] mb-5">
-                      可以尝试切换为「全部关注账号」、勾选「包含回复」或更换更简短的英文关键词。
+                      可以尝试切换为「全站 X 动态」、勾选「包含回复」或更换更简短的关键词。
                     </p>
                     {searchScope === 'account' && (
                       <button
@@ -738,7 +738,7 @@ export default function App() {
                         }}
                         className="px-4 py-2 rounded-md border border-[#D8D8D2] bg-white hover:bg-[#F7F7F5] text-[13px] font-medium text-[#111110] transition-colors cursor-pointer"
                       >
-                        扩展到全部关注账号检索
+                        扩展到全站 X 动态检索
                       </button>
                     )}
                   </div>
