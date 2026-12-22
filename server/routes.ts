@@ -9,15 +9,21 @@ import {
   sortAndDedupeStatuses,
 } from './fxClient.ts';
 import { handleMediaProxy } from './mediaProxy.ts';
+import { getActiveNetworkStatus } from './proxyAutoDetect.ts';
 import { createRateLimiter } from './rateLimiter.ts';
 import { isValidCursor, isValidStatusId, normalizeHandle, parseBoundedInt } from './validation.ts';
 
 async function handleHealth(_req: Request, res: Response): Promise<void> {
+  const network = getActiveNetworkStatus();
   res.json({
     ok: true,
     service: 'musk-dispatch-service',
     timestamp: new Date().toISOString(),
-    config: getPublicConfigSummary(),
+    config: {
+      ...getPublicConfigSummary(),
+      outboundProxyConfigured: network.outboundProxyConfigured,
+      networkMode: network.mode,
+    },
     cache: getCacheStats(),
   });
 }

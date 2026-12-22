@@ -1,6 +1,8 @@
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
+import { fetch as undiciFetch } from 'undici';
+import type { ProxyAgent } from 'undici';
 import { APP_CONFIG } from './config.ts';
 import { readCache, writeCache } from './cache.ts';
+import { ensureNetworkProfile, notifyUpstreamFailure } from './proxyAutoDetect.ts';
 import { STATUS_ID_RE } from './validation.ts';
 
 // Verified permanent numeric X user IDs to bypass FxTwitter edge-cached 404s on handles.
@@ -11,14 +13,6 @@ const knownUserIds = new Map<string, string>([
   ['grok', '1720665183188922368'],
   ['starlink', '1330170106501079041'],
 ]);
-
-const proxyDispatcher = APP_CONFIG.outboundProxyUrl
-  ? new ProxyAgent(APP_CONFIG.outboundProxyUrl)
-  : undefined;
-
-export function getOutboundDispatcher(): ProxyAgent | undefined {
-  return proxyDispatcher;
-}
 
 export function rememberUserFromPayload(payload: unknown): void {
   if (typeof payload !== 'object' || payload === null) return;
@@ -52,7 +46,8 @@ export interface FxFetchResult {
 
 async function fetchFromOrigin(
   baseUrl: string,
-  upstreamPath: string
+  upstreamPath: string,
+  dispatcher: ProxyAgent | undefined
 ): Promise<{ status: number; parsed: unknown; origin: string; endpoint: string }> {
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const targetUrl = new URL(`${normalizedBase}${upstreamPath}`);
@@ -63,7 +58,7 @@ async function fetchFromOrigin(
       Accept: 'application/json',
       'User-Agent': APP_CONFIG.userAgent,
     },
-    dispatcher: proxyDispatcher,
+    dispatcher,
     signal: AbortSignal.timeout(APP_CONFIG.upstreamTimeoutMs),
   });
 
@@ -112,13 +107,14 @@ export async function requestFxTwitter(
     }
   }
 
+  let network = await ensureNetworkProfile();
   let lastResult: { status: number; parsed: unknown; origin: string; endpoint: string } | null = null;
   let lastError: unknown = null;
 
   for (const baseUrl of APP_CONFIG.fxBaseUrls) {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const res = await fetchFromOrigin(baseUrl, upstreamPath);
+        const res = await fetchFromOrigin(baseUrl, upstreamPath, network.dispatcher);
         lastResult = res;
 
         if (res.status >= 200 && res.status < 300) {
@@ -148,7 +144,10 @@ export async function requestFxTwitter(
       } catch (err) {
         lastError = err;
         if (attempt === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 220));
+          // Automatically re-detect OS/local proxy (e.g., user just launched Clash/v2rayN) before retrying
+          const reprobed = await notifyUpstreamFailure();
+          if (reprobed) network = reprobed;
+          await new Promise((resolve) => setTimeout(resolve, 180));
         }
       }
     }

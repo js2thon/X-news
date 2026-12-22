@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { fetch as undiciFetch } from 'undici';
 import { APP_CONFIG } from './config.ts';
-import { getOutboundDispatcher } from './fxClient.ts';
+import { ensureNetworkProfile, notifyUpstreamFailure } from './proxyAutoDetect.ts';
 import { validateMediaProxyUrl } from './validation.ts';
 
 const ALLOWED_CONTENT_TYPES = [
@@ -58,6 +58,7 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
   });
 
   try {
+    let network = await ensureNetworkProfile();
     let upstreamRes = null;
 
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
@@ -65,8 +66,21 @@ export async function handleMediaProxy(req: Request, res: Response): Promise<voi
         method: 'GET',
         headers: requestHeaders,
         redirect: 'manual',
-        dispatcher: getOutboundDispatcher(),
+        dispatcher: network.dispatcher,
         signal: abortController.signal,
+      }).catch(async (err) => {
+        const reprobed = await notifyUpstreamFailure();
+        if (reprobed && reprobed.proxyUrl !== network.proxyUrl) {
+          network = reprobed;
+          return undiciFetch(currentUrl!.toString(), {
+            method: 'GET',
+            headers: requestHeaders,
+            redirect: 'manual',
+            dispatcher: network.dispatcher,
+            signal: abortController.signal,
+          });
+        }
+        throw err;
       });
 
       if (candidate.status >= 300 && candidate.status < 400) {
