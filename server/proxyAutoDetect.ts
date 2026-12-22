@@ -33,9 +33,9 @@ const COMMON_LOCAL_PROXY_PORTS = [
 ];
 
 const RECHECK_INTERVAL_MS = 5 * 60 * 1000;
-const FAILURE_COOLDOWN_MS = 15 * 1000;
-const PORT_PROBE_TIMEOUT_MS = 350;
-const CONNECTIVITY_PROBE_TIMEOUT_MS = 3_500;
+const FAILURE_COOLDOWN_MS = 12 * 1000;
+const PORT_PROBE_TIMEOUT_MS = 600;
+const CONNECTIVITY_PROBE_TIMEOUT_MS = 7_500;
 const PROBE_PATH = '/2/profile/id:44196397';
 
 let currentProfile: ActiveNetworkProfile | null = null;

@@ -23,6 +23,7 @@ if not exist dist\index.html (
   echo 正在构建前端静态资源...
   call npm run build
 )
+rem 若拉取新代码导致 src\ 更新，server.ts 启动时会自动重新构建 dist\
 
 set NODE_ENV=production
 if "%PORT%"=="" set PORT=3000

@@ -20,7 +20,7 @@ if [ ! -d node_modules ]; then
   fi
 fi
 
-if [ ! -f dist/index.html ]; then
+if [ ! -f dist/index.html ] || [ -n "$(find src index.html -newer dist/index.html 2>/dev/null | head -n 1)" ]; then
   echo "正在构建前端静态资源..."
   npm run build
 fi

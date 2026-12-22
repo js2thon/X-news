@@ -6,6 +6,34 @@ import { APP_CONFIG } from './server/config.ts';
 import { ensureNetworkProfile } from './server/proxyAutoDetect.ts';
 import { registerApiRoutes } from './server/routes.ts';
 
+function getNewestMtime(targetPath: string): number {
+  let newest = 0;
+  try {
+    if (!fs.existsSync(targetPath)) return 0;
+    const stat = fs.statSync(targetPath);
+    if (!stat.isDirectory()) return stat.mtimeMs;
+
+    for (const entry of fs.readdirSync(targetPath)) {
+      if (entry === 'node_modules' || entry === 'dist' || entry === 'data') continue;
+      const mtime = getNewestMtime(path.join(targetPath, entry));
+      if (mtime > newest) newest = mtime;
+    }
+  } catch {
+    return 0;
+  }
+  return newest;
+}
+
+function isDistStale(distIndex: string): boolean {
+  if (!fs.existsSync(distIndex)) return true;
+  const distTime = fs.statSync(distIndex).mtimeMs;
+  const srcNewest = Math.max(
+    getNewestMtime(path.join(APP_CONFIG.projectRoot, 'src')),
+    getNewestMtime(path.join(APP_CONFIG.projectRoot, 'index.html'))
+  );
+  return srcNewest > distTime;
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
@@ -30,9 +58,9 @@ async function startServer(): Promise<void> {
     });
     app.use(vite.middlewares);
   } else {
-    // Zero-config self-build when started in production mode without a prior `npm run build`
-    if (!fs.existsSync(distIndex)) {
-      console.log('未检测到构建产物 dist/，正在自动执行前端构建...');
+    // Zero-config self-build whenever dist/ is missing or older than src/ (e.g. right after git pull)
+    if (isDistStale(distIndex)) {
+      console.log('检测到前端源码更新或缺少 dist/，正在自动执行构建...');
       const { build: viteBuild } = await import('vite');
       await viteBuild({ root: APP_CONFIG.projectRoot });
     }

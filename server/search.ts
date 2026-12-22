@@ -25,7 +25,9 @@ export interface SearchMeta {
   endpoint: string;
   scannedCount: number;
   totalMatches: number;
+  replyMatchesHidden: number;
   accountsSearched: string[];
+  expandedTerms: string[];
   elapsedMs: number;
   fetchedAt: string;
   notice?: string;
@@ -36,7 +38,58 @@ export interface SearchExecutionResult {
   items: Array<Record<string, unknown>>;
   meta: SearchMeta;
   terms: string[];
+  errorMessage?: string;
 }
+
+// Circuit breaker: avoid wasting time repeatedly retrying FxTwitter's /2/search while it returns 503.
+const NATIVE_SEARCH_COOLDOWN_MS = 10 * 60 * 1000;
+let nativeSearchDisabledUntil = 0;
+
+// Common Chinese keyword -> English X term synonyms so Chinese queries match English tweets transparently.
+const ZH_EN_SYNONYMS: Array<[string, string[]]> = [
+  ['马斯克', ['elon musk', 'elonmusk', 'musk']],
+  ['埃隆', ['elon']],
+  ['埃龙', ['elon']],
+  ['星舰', ['starship']],
+  ['星链', ['starlink']],
+  ['特斯拉', ['tesla']],
+  ['推特', ['twitter', 'x.com']],
+  ['火箭', ['rocket', 'falcon', 'starship', 'booster', 'launch']],
+  ['助推器', ['booster', 'super heavy']],
+  ['超重型', ['super heavy', 'booster']],
+  ['捕获', ['caught', 'catch']],
+  ['回收', ['caught', 'catch', 'reuse', 'reusable', 'reusability']],
+  ['发射', ['launch', 'flight', 'liftoff', 'orbit']],
+  ['轨道', ['orbit', 'orbital']],
+  ['太空', ['space', 'spacex', 'orbit']],
+  ['航天', ['space', 'spacex', 'nasa', 'starship']],
+  ['火星', ['mars']],
+  ['月球', ['moon', 'lunar']],
+  ['卫星', ['satellite', 'starlink']],
+  ['猎鹰', ['falcon']],
+  ['龙飞船', ['dragon']],
+  ['机器人', ['optimus', 'robot']],
+  ['自动驾驶', ['fsd', 'autopilot', 'autonomous', 'robotaxi']],
+  ['无人驾驶', ['fsd', 'robotaxi', 'autonomous', 'cybercab']],
+  ['人工智能', ['ai', 'agi', 'grok', 'xai']],
+  ['大模型', ['grok', 'llm', 'ai']],
+  ['芯片', ['chip', 'ai5', 'ai6', 'terafab', 'compute']],
+  ['脑机', ['neuralink']],
+  ['狗狗币', ['doge']],
+  ['效率部', ['doge']],
+  ['政府效率', ['doge', 'government efficiency']],
+  ['视频', ['video', 'watch', 'stream']],
+  ['直播', ['live', 'stream', 'streaming']],
+  ['股票', ['stock', 'share', 'shares', 'shareholder']],
+  ['电池', ['battery', 'megapack', 'energy']],
+  ['储能', ['megapack', 'powerwall', 'energy']],
+  ['太阳能', ['solar', 'energy']],
+  ['美国', ['america', 'us', 'usa', 'united states']],
+  ['特朗普', ['trump']],
+  ['设计', ['design']],
+  ['产能', ['production', 'capacity', 'bandwidth', 'facility']],
+  ['带宽', ['bandwidth', 'terabit', 'tb']],
+];
 
 export function parseSearchTerms(rawQuery: string): string[] {
   const terms: string[] = [];
@@ -50,6 +103,38 @@ export function parseSearchTerms(rawQuery: string): string[] {
     }
   }
   return terms;
+}
+
+interface TermGroup {
+  original: string;
+  candidates: string[];
+  expanded: string[];
+}
+
+function buildTermGroups(terms: string[]): TermGroup[] {
+  return terms.map((term) => {
+    const lower = term.toLowerCase();
+    const candidates = new Set<string>([lower]);
+    const expanded: string[] = [];
+
+    for (const [zhKey, enList] of ZH_EN_SYNONYMS) {
+      if (lower === zhKey || (lower.length >= 2 && lower.includes(zhKey))) {
+        for (const en of enList) {
+          const norm = en.toLowerCase();
+          if (!candidates.has(norm)) {
+            candidates.add(norm);
+            expanded.push(en);
+          }
+        }
+      }
+    }
+
+    return {
+      original: term,
+      candidates: Array.from(candidates),
+      expanded,
+    };
+  });
 }
 
 function buildSearchableText(item: Record<string, unknown>): string {
@@ -77,7 +162,10 @@ function buildSearchableText(item: Record<string, unknown>): string {
 function itemHasMedia(item: Record<string, unknown>): boolean {
   const check = (node: Record<string, unknown> | null | undefined) => {
     const media = (node?.media ?? {}) as { photos?: unknown[]; videos?: unknown[] };
-    return (Array.isArray(media.photos) && media.photos.length > 0) || (Array.isArray(media.videos) && media.videos.length > 0);
+    return (
+      (Array.isArray(media.photos) && media.photos.length > 0) ||
+      (Array.isArray(media.videos) && media.videos.length > 0)
+    );
   };
   return check(item) || check((item.quote ?? null) as Record<string, unknown> | null);
 }
@@ -94,10 +182,11 @@ async function fetchAccountDeep(
   handle: string,
   pages: number,
   bypassCache: boolean
-): Promise<Array<Record<string, unknown>>> {
+): Promise<{ items: Array<Record<string, unknown>>; lastError: string | null }> {
   const actor = getUpstreamActor(handle);
   const collected: Array<Record<string, unknown>> = [];
   let cursor: string | null = null;
+  let lastError: string | null = null;
 
   for (let page = 0; page < pages; page += 1) {
     const params = new URLSearchParams();
@@ -112,6 +201,11 @@ async function fetchAccountDeep(
     });
 
     if (res.status < 200 || res.status >= 300 || typeof res.data !== 'object' || res.data === null) {
+      const msg =
+        typeof res.data === 'object' && res.data !== null && 'message' in res.data
+          ? String((res.data as { message?: unknown }).message ?? '')
+          : `HTTP ${res.status}`;
+      lastError = msg || `HTTP ${res.status}`;
       break;
     }
 
@@ -132,7 +226,27 @@ async function fetchAccountDeep(
     }
   }
 
-  return collected;
+  return { items: collected, lastError };
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  const runWorker = async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx]);
+    }
+  };
+
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => runWorker());
+  await Promise.all(workers);
+  return results;
 }
 
 function extractItemsFromPayload(payload: unknown): Array<Record<string, unknown>> {
@@ -142,79 +256,114 @@ function extractItemsFromPayload(payload: unknown): Array<Record<string, unknown
   return results.filter((entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null);
 }
 
+function sortItems(items: Array<Record<string, unknown>>, sort: SearchSort): void {
+  if (sort === 'likes') {
+    items.sort((a, b) => (Number(b.likes) || 0) - (Number(a.likes) || 0));
+  } else if (sort === 'views') {
+    items.sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0));
+  } else {
+    items.sort((a, b) => getTimestamp(b) - getTimestamp(a));
+  }
+}
+
 export async function executeSearch(options: SearchOptions): Promise<SearchExecutionResult> {
   const startedAt = Date.now();
   const terms = parseSearchTerms(options.query);
-  const loweredTerms = terms.map((t) => t.toLowerCase());
+  const termGroups = buildTermGroups(terms);
+  const expandedTerms = Array.from(new Set(termGroups.flatMap((g) => g.expanded)));
+  const highlightTerms = Array.from(new Set([...terms, ...expandedTerms]));
 
-  // 1. Try native FxTwitter /2/search first so global search automatically activates whenever upstream supports it.
-  const nativeQuery =
-    options.scope === 'account' && !options.query.toLowerCase().includes('from:')
-      ? `from:${options.handle} ${options.query}`
-      : options.query;
-  const nativeParams = new URLSearchParams({
-    q: nativeQuery,
-    count: String(Math.min(options.limit, 40)),
-    feed: options.sort === 'latest' ? 'latest' : 'top',
-  });
+  // 1. Try native FxTwitter /2/search first when circuit breaker is closed.
+  let nativeStatus: number | null = null;
+  if (Date.now() >= nativeSearchDisabledUntil || options.bypassCache) {
+    const nativeQuery =
+      options.scope === 'account' && !options.query.toLowerCase().includes('from:')
+        ? `from:${options.handle} ${options.query}`
+        : options.query;
+    const nativeParams = new URLSearchParams({
+      q: nativeQuery,
+      count: String(Math.min(options.limit, 40)),
+      feed: options.sort === 'latest' ? 'latest' : 'top',
+    });
 
-  const nativeResult = await requestFxTwitter(`/2/search?${nativeParams.toString()}`, {
-    bypassCache: options.bypassCache,
-  });
+    const nativeResult = await requestFxTwitter(`/2/search?${nativeParams.toString()}`, {
+      bypassCache: options.bypassCache,
+      maxAttempts: 1,
+      timeoutMs: 3_500,
+    });
+    nativeStatus = nativeResult.status;
 
-  if (nativeResult.status >= 200 && nativeResult.status < 300) {
-    const nativeItems = extractItemsFromPayload(nativeResult.data);
-    if (nativeItems.length > 0 || (typeof nativeResult.data === 'object' && nativeResult.data !== null && 'results' in nativeResult.data)) {
-      let filtered = nativeItems;
-      if (!options.includeReplies) {
-        filtered = filtered.filter((item) => !item.replying_to);
+    if (nativeResult.status === 503) {
+      nativeSearchDisabledUntil = Date.now() + NATIVE_SEARCH_COOLDOWN_MS;
+    } else if (nativeResult.status >= 200 && nativeResult.status < 300) {
+      nativeSearchDisabledUntil = 0;
+      const nativeItems = extractItemsFromPayload(nativeResult.data);
+      if (
+        nativeItems.length > 0 ||
+        (typeof nativeResult.data === 'object' && nativeResult.data !== null && 'results' in nativeResult.data)
+      ) {
+        let filtered = nativeItems;
+        let replyMatchesHidden = 0;
+        if (!options.includeReplies) {
+          replyMatchesHidden = filtered.filter((item) => Boolean(item.replying_to)).length;
+          filtered = filtered.filter((item) => !item.replying_to);
+        }
+        if (options.onlyMedia) {
+          filtered = filtered.filter(itemHasMedia);
+        }
+
+        sortItems(filtered, options.sort);
+
+        return {
+          status: 200,
+          items: filtered.slice(0, options.limit),
+          terms: highlightTerms,
+          meta: {
+            searchMode: 'native',
+            source: nativeResult.meta.source,
+            endpoint: nativeResult.meta.endpoint,
+            scannedCount: nativeItems.length,
+            totalMatches: filtered.length,
+            replyMatchesHidden,
+            accountsSearched: options.scope === 'account' ? [options.handle] : ['global'],
+            expandedTerms,
+            elapsedMs: Date.now() - startedAt,
+            fetchedAt: new Date().toISOString(),
+          },
+        };
       }
-      if (options.onlyMedia) {
-        filtered = filtered.filter(itemHasMedia);
-      }
-
-      if (options.sort === 'likes') {
-        filtered.sort((a, b) => (Number(b.likes) || 0) - (Number(a.likes) || 0));
-      } else if (options.sort === 'views') {
-        filtered.sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0));
-      } else {
-        filtered.sort((a, b) => getTimestamp(b) - getTimestamp(a));
-      }
-
-      return {
-        status: 200,
-        items: filtered.slice(0, options.limit),
-        terms,
-        meta: {
-          searchMode: 'native',
-          source: nativeResult.meta.source,
-          endpoint: nativeResult.meta.endpoint,
-          scannedCount: nativeItems.length,
-          totalMatches: filtered.length,
-          accountsSearched: options.scope === 'account' ? [options.handle] : ['global'],
-          elapsedMs: Date.now() - startedAt,
-          fetchedAt: new Date().toISOString(),
-        },
-      };
     }
+  } else {
+    nativeStatus = 503;
   }
 
-  // 2. Fallback when FxTwitter /2/search returns 503: deep multi-account timeline + local disk snapshot search.
+  // 2. Fallback when FxTwitter /2/search is unavailable: controlled-concurrency deep timeline + disk snapshot index.
   const accountsToSearch =
     options.scope === 'account'
       ? [options.handle]
       : Array.from(new Set([...DEFAULT_TRACKED_HANDLES, options.handle]));
 
-  const liveBatches = await Promise.all(
-    accountsToSearch.map((acct) =>
-      fetchAccountDeep(acct, options.scope === 'account' ? options.pages : Math.min(options.pages, 2), Boolean(options.bypassCache))
-        .catch(() => [] as Array<Record<string, unknown>>)
-    )
+  const liveBatches = await mapWithConcurrency(
+    accountsToSearch,
+    4,
+    (acct) =>
+      fetchAccountDeep(
+        acct,
+        options.scope === 'account' ? options.pages : 1,
+        Boolean(options.bypassCache)
+      ).catch((err) => ({
+        items: [] as Array<Record<string, unknown>>,
+        lastError: err instanceof Error ? err.message : '请求失败',
+      }))
   );
 
   const uniqueMap = new Map<string, Record<string, unknown>>();
+  let firstError: string | null = null;
   for (const batch of liveBatches) {
-    for (const item of batch) {
+    if (!firstError && batch.lastError) {
+      firstError = batch.lastError;
+    }
+    for (const item of batch.items) {
       const id = typeof item.id === 'string' ? item.id : '';
       if (id && !uniqueMap.has(id)) {
         uniqueMap.set(id, item);
@@ -234,8 +383,10 @@ export async function executeSearch(options: SearchOptions): Promise<SearchExecu
       if (options.scope === 'account') {
         const author = (item.author ?? {}) as Record<string, unknown>;
         const repostedBy = (item.reposted_by ?? {}) as Record<string, unknown>;
-        const authorMatch = typeof author.screen_name === 'string' && author.screen_name.toLowerCase() === targetHandleLower;
-        const repostMatch = typeof repostedBy.screen_name === 'string' && repostedBy.screen_name.toLowerCase() === targetHandleLower;
+        const authorMatch =
+          typeof author.screen_name === 'string' && author.screen_name.toLowerCase() === targetHandleLower;
+        const repostMatch =
+          typeof repostedBy.screen_name === 'string' && repostedBy.screen_name.toLowerCase() === targetHandleLower;
         if (!authorMatch && !repostMatch) continue;
       }
 
@@ -244,41 +395,80 @@ export async function executeSearch(options: SearchOptions): Promise<SearchExecu
   }
 
   const allScanned = Array.from(uniqueMap.values());
-  let matches = allScanned.filter((item) => {
-    if (!options.includeReplies && item.replying_to) return false;
-    if (options.onlyMedia && !itemHasMedia(item)) return false;
 
-    const haystack = buildSearchableText(item);
-    return loweredTerms.every((term) => haystack.includes(term));
-  });
-
-  if (options.sort === 'likes') {
-    matches.sort((a, b) => (Number(b.likes) || 0) - (Number(a.likes) || 0));
-  } else if (options.sort === 'views') {
-    matches.sort((a, b) => (Number(b.views) || 0) - (Number(a.views) || 0));
-  } else {
-    matches.sort((a, b) => getTimestamp(b) - getTimestamp(a));
+  // Surface a real diagnostic error when zero posts could be scanned at all (e.g. broken local proxy/network)
+  if (allScanned.length === 0) {
+    const reason = firstError
+      ? `（原因：${firstError}）`
+      : '（请确认本地网络或代理客户端已开启，例如 Clash 7890/7897 或 v2rayN 10809）';
+    return {
+      status: 502,
+      items: [],
+      terms: highlightTerms,
+      errorMessage: `未能拉取到任何 X 动态用于检索${reason}`,
+      meta: {
+        searchMode: 'index',
+        source: 'api.fxtwitter.com',
+        endpoint: `/2/search -> deep timeline (0 scanned)`,
+        scannedCount: 0,
+        totalMatches: 0,
+        replyMatchesHidden: 0,
+        accountsSearched: accountsToSearch,
+        expandedTerms,
+        elapsedMs: Date.now() - startedAt,
+        fetchedAt: new Date().toISOString(),
+        notice: '当前无法连接到 FxTwitter 上游且本地尚无可用缓存快照',
+      },
+    };
   }
 
+  let replyMatchesHidden = 0;
+  const matches: Array<Record<string, unknown>> = [];
+
+  for (const item of allScanned) {
+    if (options.onlyMedia && !itemHasMedia(item)) continue;
+    const haystack = buildSearchableText(item);
+    const matched = termGroups.every((group) =>
+      group.candidates.some((cand) => haystack.includes(cand))
+    );
+    if (!matched) continue;
+
+    if (!options.includeReplies && item.replying_to) {
+      replyMatchesHidden += 1;
+      continue;
+    }
+    matches.push(item);
+  }
+
+  sortItems(matches, options.sort);
+
   const limited = matches.slice(0, options.limit);
+  const noticeParts: string[] = [];
+  if (nativeStatus === 503) {
+    noticeParts.push('FxTwitter 全局搜索当前受上游限制（HTTP 503），已自动切换为跨账号深度时间线与本地快照检索');
+  } else {
+    noticeParts.push('已启用跨账号深度时间线与本地快照检索');
+  }
+  if (expandedTerms.length > 0) {
+    noticeParts.push(`已自动关联英文关键词：${expandedTerms.slice(0, 6).join(' / ')}`);
+  }
 
   return {
     status: 200,
     items: limited,
-    terms,
+    terms: highlightTerms,
     meta: {
       searchMode: 'index',
       source: 'api.fxtwitter.com',
       endpoint: `/2/search -> fallback deep timeline (${accountsToSearch.length} accounts)`,
       scannedCount: allScanned.length,
       totalMatches: matches.length,
+      replyMatchesHidden,
       accountsSearched: accountsToSearch,
+      expandedTerms,
       elapsedMs: Date.now() - startedAt,
       fetchedAt: new Date().toISOString(),
-      notice:
-        nativeResult.status === 503
-          ? 'FxTwitter 全局搜索当前受上游限制（HTTP 503），已自动切换为跨账号深度时间线与本地快照检索'
-          : '已启用跨账号深度时间线与本地快照检索',
+      notice: noticeParts.join('；'),
     },
   };
 }

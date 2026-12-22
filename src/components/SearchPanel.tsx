@@ -68,7 +68,7 @@ export function SearchPanel({
             type="text"
             value={query}
             onChange={(e) => onQueryChange(e.target.value)}
-            placeholder="输入关键词，如 Starship、Tesla、AI..."
+            placeholder="输入中/英文关键词，如 星舰、Starship、马斯克、Tesla..."
             maxLength={120}
             aria-label="检索关键词"
             className="w-full h-11 pl-10 pr-9 rounded-md border border-[#D0D0CA] bg-white text-[14.5px] text-[#111110] placeholder:text-[#9E9E98] focus:border-[#1E3A8A] focus:outline-none transition-colors"
@@ -212,6 +212,18 @@ export function SearchPanel({
           </div>
           {searchMeta.notice && (
             <p className="text-[#6B5720]">{searchMeta.notice}</p>
+          )}
+          {!includeReplies && (searchMeta.replyMatchesHidden ?? 0) > 0 && (
+            <div className="flex items-center gap-2 text-[#3F3F3B]">
+              <span>另有 <strong className="font-mono tabular-nums">{searchMeta.replyMatchesHidden}</strong> 条匹配回复未显示</span>
+              <button
+                type="button"
+                onClick={() => onIncludeRepliesChange(true)}
+                className="text-[#1E3A8A] hover:underline underline-offset-4 cursor-pointer"
+              >
+                立即显示回复
+              </button>
+            </div>
           )}
         </div>
       )}

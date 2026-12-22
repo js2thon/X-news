@@ -47,7 +47,8 @@ export interface FxFetchResult {
 async function fetchFromOrigin(
   baseUrl: string,
   upstreamPath: string,
-  dispatcher: ProxyAgent | undefined
+  dispatcher: ProxyAgent | undefined,
+  timeoutMs = APP_CONFIG.upstreamTimeoutMs
 ): Promise<{ status: number; parsed: unknown; origin: string; endpoint: string }> {
   const normalizedBase = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const targetUrl = new URL(`${normalizedBase}${upstreamPath}`);
@@ -59,7 +60,7 @@ async function fetchFromOrigin(
       'User-Agent': APP_CONFIG.userAgent,
     },
     dispatcher,
-    signal: AbortSignal.timeout(APP_CONFIG.upstreamTimeoutMs),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   const text = await response.text();
@@ -83,9 +84,11 @@ async function fetchFromOrigin(
 
 export async function requestFxTwitter(
   upstreamPath: string,
-  options: { bypassCache?: boolean } = {}
+  options: { bypassCache?: boolean; maxAttempts?: number; timeoutMs?: number } = {}
 ): Promise<FxFetchResult> {
   const bypassCache = Boolean(options.bypassCache);
+  const maxAttempts = options.maxAttempts ?? 2;
+  const timeoutMs = options.timeoutMs ?? APP_CONFIG.upstreamTimeoutMs;
   const cacheKey = `fx:${upstreamPath}`;
 
   if (!bypassCache) {
@@ -112,9 +115,9 @@ export async function requestFxTwitter(
   let lastError: unknown = null;
 
   for (const baseUrl of APP_CONFIG.fxBaseUrls) {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
-        const res = await fetchFromOrigin(baseUrl, upstreamPath, network.dispatcher);
+        const res = await fetchFromOrigin(baseUrl, upstreamPath, network.dispatcher, timeoutMs);
         lastResult = res;
 
         if (res.status >= 200 && res.status < 300) {
@@ -134,16 +137,16 @@ export async function requestFxTwitter(
           };
         }
 
-        // Do not retry 404/400 on the same origin unless moving to next mirror
-        if (res.status < 500) {
+        // Do not retry 404/400/503 on the same origin unless moving to next mirror
+        if (res.status < 500 || res.status === 503) {
           break;
         }
-        if (attempt === 0) {
+        if (attempt + 1 < maxAttempts) {
           await new Promise((resolve) => setTimeout(resolve, 220));
         }
       } catch (err) {
         lastError = err;
-        if (attempt === 0) {
+        if (attempt + 1 < maxAttempts) {
           // Automatically re-detect OS/local proxy (e.g., user just launched Clash/v2rayN) before retrying
           const reprobed = await notifyUpstreamFailure();
           if (reprobed) network = reprobed;

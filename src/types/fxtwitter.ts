@@ -160,7 +160,9 @@ export interface FxSearchMeta {
   endpoint: string;
   scannedCount: number;
   totalMatches: number;
+  replyMatchesHidden?: number;
   accountsSearched: string[];
+  expandedTerms?: string[];
   elapsedMs: number;
   fetchedAt: string;
   notice?: string;

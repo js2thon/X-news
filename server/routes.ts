@@ -214,7 +214,8 @@ async function handleSearch(req: Request, res: Response, forceNormalized: boolea
   });
 
   res.status(result.status).json({
-    code: 200,
+    code: result.status,
+    ...(result.errorMessage ? { message: result.errorMessage } : {}),
     query: rawQuery,
     terms: result.terms,
     count: result.items.length,
