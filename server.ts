@@ -71,6 +71,43 @@ app.get('/slide19-ontology-data.pptx', (_req: Request, res: Response, next: Next
   res.sendFile(pptxPath);
 });
 
+app.get('/ontology-data-v2.html', (_req: Request, res: Response, next: NextFunction) => {
+  const slidePath = path.resolve(APP_CONFIG.projectRoot, 'public', 'ontology-data-v2.html');
+  if (!fs.existsSync(slidePath)) {
+    next();
+    return;
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.sendFile(slidePath);
+});
+
+app.get('/ontology-data-v2.pptx', (_req: Request, res: Response, next: NextFunction) => {
+  const pptxPath = path.resolve(APP_CONFIG.projectRoot, 'public', 'ontology-data-v2.pptx');
+  if (!fs.existsSync(pptxPath)) {
+    next();
+    return;
+  }
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  );
+  res.setHeader('Content-Disposition', 'attachment; filename="ontology-data-v2.pptx"');
+  res.sendFile(pptxPath);
+});
+
+app.get('/ontology-petrinet-demo.html', (req: Request, res: Response, next: NextFunction) => {
+  const demoPath = path.resolve(APP_CONFIG.projectRoot, 'public', 'ontology-petrinet-demo.html');
+  if (!fs.existsSync(demoPath)) {
+    next();
+    return;
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  if (req.query.download === '1') {
+    res.setHeader('Content-Disposition', 'attachment; filename="ontology-petrinet-demo.html"');
+  }
+  res.sendFile(demoPath);
+});
+
 async function startServer(): Promise<void> {
   const distDir = path.resolve(APP_CONFIG.projectRoot, 'dist');
   const distIndex = path.join(distDir, 'index.html');

@@ -1,0 +1,1888 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>本体 × Petri 网 交互验证台</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-muted: #f1f5f9;
+        --border: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --ink: #0f172a;
+        --ink-2: #334155;
+        --muted: #64748b;
+        --azure: #0284c7;
+        --azure-soft: #e0f2fe;
+        --emerald: #059669;
+        --emerald-soft: #ecfdf5;
+        --amber: #d97706;
+        --amber-soft: #fffbeb;
+        --red: #dc2626;
+        --red-soft: #fef2f2;
+        --radius: 10px;
+        --radius-sm: 6px;
+        --mono: 'JetBrains Mono', 'IBM Plex Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family:
+          'PingFang SC',
+          'Hiragino Sans GB',
+          'Microsoft YaHei',
+          'Noto Sans CJK SC',
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+        line-height: 1.5;
+      }
+
+      button,
+      select,
+      input {
+        font-family: inherit;
+      }
+
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--azure);
+        outline-offset: 2px;
+      }
+
+      /* 3-zone Top Bar Contract */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        height: 60px;
+        background: rgba(255, 255, 255, 0.96);
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: blur(8px);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 32px;
+        padding: 0 28px;
+      }
+
+      .brand {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+        white-space: nowrap;
+        flex-shrink: 0;
+        text-decoration: none;
+      }
+
+      .topnav {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+      }
+
+      .topnav a {
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--muted);
+        text-decoration: none;
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding-bottom: 2px;
+        border-bottom: 1px solid transparent;
+        transition: color 150ms ease, border-color 150ms ease;
+      }
+
+      .topnav a:hover {
+        color: var(--ink);
+        border-bottom-color: var(--ink);
+      }
+
+      .btn-primary {
+        padding: 8px 16px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--ink);
+        background: var(--ink);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background 150ms ease, transform 150ms ease;
+      }
+
+      .btn-primary:hover {
+        background: #1e293b;
+      }
+
+      .btn-secondary {
+        padding: 7px 14px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--ink-2);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background 150ms ease, border-color 150ms ease;
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--surface-muted);
+        border-color: #94a3b8;
+      }
+
+      .btn-secondary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      /* Page shell */
+      .container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 24px 28px 48px;
+      }
+
+      .intro {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 20px;
+      }
+
+      .intro h1 {
+        font-size: clamp(22px, 2.2vw, 28px);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        text-wrap: balance;
+      }
+
+      .intro-meta {
+        margin-top: 6px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      /* Segmented mode control (functional interactive buttons) */
+      .mode-bar {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 8px;
+        background: var(--surface-muted);
+        border: 1px solid var(--border);
+      }
+
+      .mode-btn {
+        padding: 7px 14px;
+        border: none;
+        background: transparent;
+        border-radius: 5px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--muted);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 160ms ease, color 160ms ease;
+      }
+
+      .mode-btn:hover {
+        color: var(--ink);
+      }
+
+      .mode-btn.active {
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+
+      /* Two-zone Sandbox Layout */
+      .sandbox {
+        display: grid;
+        grid-template-columns: minmax(0, 1.85fr) minmax(340px, 1fr);
+        gap: 20px;
+        align-items: stretch;
+      }
+
+      .stage-panel,
+      .deck-panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .panel-title {
+        font-size: 14px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .panel-sub {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .stage-controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .scenario-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 20px;
+        background: #fafcfe;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .scenario-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .scenario-btn {
+        padding: 6px 12px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        border-radius: var(--radius-sm);
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--ink-2);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+      }
+
+      .scenario-btn:hover {
+        border-color: var(--border-strong);
+      }
+
+      .scenario-btn.active {
+        border-color: var(--azure);
+        background: var(--azure-soft);
+        color: #0369a1;
+        font-weight: 600;
+      }
+
+      .mode-summary {
+        font-size: 12.5px;
+        color: var(--ink-2);
+      }
+
+      /* Interactive SVG Stage */
+      .svg-wrap {
+        position: relative;
+        width: 100%;
+        padding: 16px 16px 8px;
+        background: var(--bg);
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      svg#netCanvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        background: #fcfdff;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+
+      .arc-line {
+        fill: none;
+        stroke: #94a3b8;
+        stroke-width: 1.6;
+        transition: stroke 160ms ease, opacity 160ms ease;
+      }
+
+      .arc-line.dashed {
+        stroke-dasharray: 5 4;
+        stroke: #cbd5e1;
+      }
+
+      .arc-line.active-arc {
+        stroke: var(--azure);
+        stroke-width: 2.2;
+      }
+
+      .place-circle {
+        fill: #ffffff;
+        stroke: #64748b;
+        stroke-width: 2;
+        transition: stroke 160ms ease, fill 160ms ease;
+      }
+
+      .place-circle.has-token {
+        stroke: var(--azure);
+        fill: #f0f9ff;
+      }
+
+      .place-circle.done-token {
+        stroke: var(--emerald);
+        fill: var(--emerald-soft);
+      }
+
+      .token-dot {
+        fill: var(--azure);
+      }
+
+      .token-dot.done {
+        fill: var(--emerald);
+      }
+
+      .trans-group {
+        cursor: pointer;
+      }
+
+      .trans-bar {
+        fill: #ffffff;
+        stroke: #94a3b8;
+        stroke-width: 1.8;
+        transition: fill 160ms ease, stroke 160ms ease, transform 160ms ease;
+      }
+
+      .trans-group.state-enabled .trans-bar {
+        fill: #e0f2fe;
+        stroke: var(--azure);
+        stroke-width: 2.2;
+      }
+
+      .trans-group.state-enabled:hover .trans-bar {
+        fill: #bae6fd;
+      }
+
+      .trans-group.state-semantic-blocked .trans-bar {
+        fill: var(--red-soft);
+        stroke: var(--red);
+        stroke-width: 2;
+        stroke-dasharray: 4 2;
+      }
+
+      .trans-group.state-structural-blocked .trans-bar {
+        fill: #f8fafc;
+        stroke: #cbd5e1;
+      }
+
+      .trans-group.state-bypass-warn .trans-bar {
+        fill: var(--amber-soft);
+        stroke: var(--amber);
+        stroke-width: 2;
+      }
+
+      .trans-label {
+        font-size: 12px;
+        font-weight: 600;
+        fill: var(--ink);
+        pointer-events: none;
+      }
+
+      .trans-state-text {
+        font-size: 10.5px;
+        font-weight: 600;
+        pointer-events: none;
+      }
+
+      .place-label {
+        font-size: 12px;
+        font-weight: 600;
+        fill: var(--ink-2);
+        pointer-events: none;
+      }
+
+      .place-count {
+        font-family: var(--mono);
+        font-size: 11px;
+        font-weight: 700;
+        fill: #ffffff;
+        pointer-events: none;
+      }
+
+      .legend-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 18px;
+        padding: 10px 20px 14px;
+        font-size: 12px;
+        color: var(--muted);
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+
+      .lg-swatch {
+        width: 11px;
+        height: 11px;
+        border-radius: 2px;
+        display: inline-block;
+      }
+
+      .lg-swatch.circle {
+        border-radius: 50%;
+      }
+
+      /* Last Feedback Banner inside stage */
+      .feedback-strip {
+        padding: 12px 20px;
+        border-top: 1px solid var(--border);
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 48px;
+      }
+
+      .feedback-strip.neutral {
+        background: #fafcfe;
+        color: var(--ink-2);
+      }
+
+      .feedback-strip.ok {
+        background: var(--emerald-soft);
+        color: #065f46;
+      }
+
+      .feedback-strip.blocked {
+        background: var(--red-soft);
+        color: #991b1b;
+      }
+
+      .feedback-strip.warn {
+        background: var(--amber-soft);
+        color: #92400e;
+      }
+
+      /* Control Deck (Right Panel) */
+      .deck-section {
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .deck-section:last-child {
+        border-bottom: none;
+        flex: 1;
+      }
+
+      .section-label {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .section-label span {
+        font-weight: 400;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .field-grid {
+        display: grid;
+        gap: 12px;
+      }
+
+      .field label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--ink-2);
+        margin-bottom: 5px;
+      }
+
+      .field label strong {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12.5px;
+        color: var(--ink);
+      }
+
+      input[type='range'] {
+        width: 100%;
+        accent-color: var(--azure);
+        cursor: pointer;
+      }
+
+      .seg-row {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+
+      .seg-row.two {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .opt-btn {
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        color: var(--ink-2);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+      }
+
+      .opt-btn:hover {
+        border-color: var(--border-strong);
+      }
+
+      .opt-btn.active {
+        border-color: var(--ink);
+        background: var(--ink);
+        color: #fff;
+      }
+
+      /* Ontology Rules Checklist */
+      .rule-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .rule-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12.5px;
+        padding-bottom: 7px;
+        border-bottom: 1px solid var(--surface-muted);
+      }
+
+      .rule-row:last-child {
+        padding-bottom: 0;
+        border-bottom: none;
+      }
+
+      .rule-text {
+        color: var(--ink-2);
+      }
+
+      .rule-state {
+        font-size: 11.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .rule-state.pass {
+        color: var(--emerald);
+      }
+
+      .rule-state.block {
+        color: var(--red);
+      }
+
+      .rule-state.trigger {
+        color: var(--amber);
+      }
+
+      .rule-state.off {
+        color: var(--muted);
+      }
+
+      /* Action buttons list (alternative to clicking SVG) */
+      .action-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .fire-btn {
+        padding: 6px 10px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 150ms ease, border-color 150ms ease;
+      }
+
+      .fire-btn.enabled {
+        border-color: var(--azure);
+        background: var(--azure-soft);
+        color: #0369a1;
+        font-weight: 600;
+      }
+
+      .fire-btn.blocked {
+        border-color: #fca5a5;
+        background: var(--red-soft);
+        color: #991b1b;
+      }
+
+      .fire-btn.warn {
+        border-color: #fcd34d;
+        background: var(--amber-soft);
+        color: #92400e;
+      }
+
+      /* Lower full-width comparison & triples grid */
+      .lower-grid {
+        margin-top: 24px;
+        display: grid;
+        grid-template-columns: 1.15fr 1fr;
+        gap: 20px;
+        align-items: stretch;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+
+      table.compare {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      table.compare th {
+        text-align: left;
+        padding: 11px 16px;
+        background: #f8fafc;
+        border-bottom: 1px solid var(--border);
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink-2);
+      }
+
+      table.compare td {
+        padding: 11px 16px;
+        border-bottom: 1px solid var(--surface-muted);
+        color: var(--ink-2);
+        vertical-align: top;
+      }
+
+      table.compare tr:last-child td {
+        border-bottom: none;
+      }
+
+      table.compare td strong {
+        color: var(--ink);
+      }
+
+      /* Triples Table & Log */
+      .triple-list {
+        padding: 12px 16px;
+        font-family: var(--mono);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: #fcfdff;
+        flex: 1;
+      }
+
+      .triple-row {
+        display: grid;
+        grid-template-columns: 96px 106px 1fr;
+        gap: 10px;
+        padding: 4px 0;
+        border-bottom: 1px solid var(--surface-muted);
+      }
+
+      .triple-row:last-child {
+        border-bottom: none;
+      }
+
+      .t-subj {
+        color: #0369a1;
+      }
+
+      .t-pred {
+        color: var(--muted);
+      }
+
+      .t-obj {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .log-section {
+        margin-top: 20px;
+      }
+
+      .log-list {
+        max-height: 220px;
+        overflow-y: auto;
+        padding: 12px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .log-row {
+        display: grid;
+        grid-template-columns: 58px 92px 1fr;
+        gap: 12px;
+        font-size: 12.5px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--surface-muted);
+        align-items: baseline;
+      }
+
+      .log-row:last-child {
+        padding-bottom: 0;
+        border-bottom: none;
+      }
+
+      .log-time {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .log-tag {
+        font-size: 11.5px;
+        font-weight: 600;
+      }
+
+      .log-tag.ok {
+        color: var(--emerald);
+      }
+
+      .log-tag.blocked {
+        color: var(--red);
+      }
+
+      .log-tag.warn {
+        color: var(--amber);
+      }
+
+      .log-empty {
+        font-size: 13px;
+        color: var(--muted);
+        padding: 8px 0;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+
+      @media (max-width: 1080px) {
+        .sandbox,
+        .lower-grid {
+          grid-template-columns: 1fr;
+        }
+        .topnav {
+          display: none;
+        }
+        .container {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#sandbox">本体 × Petri 网实验室</a>
+      <nav class="topnav" aria-label="页面导航">
+        <a href="#sandbox">交互画布</a>
+        <a href="#compare">效果对比</a>
+        <a href="#triples">语义三元组</a>
+        <a href="#trace">执行记录</a>
+      </nav>
+      <button type="button" class="btn-primary" id="btnResetTop">重置实验</button>
+    </header>
+
+    <main class="container">
+      <section class="intro">
+        <div>
+          <h1>用“采购单审批与放行”验证本体与 Petri 网结合效果</h1>
+          <div class="intro-meta">
+            静态业务规则（本体）· 并发与时序控制（Petri 网）· 点击任意变迁柱或右侧按钮尝试触发
+          </div>
+        </div>
+
+        <div class="mode-bar" role="tablist" aria-label="验证模式切换">
+          <button type="button" class="mode-btn" data-mode="petri" role="tab" aria-selected="false">
+            仅 Petri 网
+          </button>
+          <button type="button" class="mode-btn" data-mode="ontology" role="tab" aria-selected="false">
+            仅本体
+          </button>
+          <button type="button" class="mode-btn active" data-mode="hybrid" role="tab" aria-selected="true">
+            本体 + Petri 网
+          </button>
+        </div>
+      </section>
+
+      <section class="sandbox" id="sandbox">
+        <!-- Left Interactive Stage -->
+        <div class="stage-panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">流程网络与实时令牌画布</div>
+              <div class="panel-sub" id="stageHint">圆圈代表业务状态（库所），竖条代表操作动作（变迁），蓝点代表订单令牌</div>
+            </div>
+            <div class="stage-controls">
+              <button type="button" class="btn-secondary" id="btnAutoStep">自动推进一步</button>
+              <button type="button" class="btn-secondary" id="btnReset">重置令牌</button>
+            </div>
+          </div>
+
+          <div class="scenario-strip">
+            <div class="scenario-tabs" role="group" aria-label="选择业务案例">
+              <button type="button" class="scenario-btn" data-scenario="normal">常规订单 28 万</button>
+              <button type="button" class="scenario-btn active" data-scenario="secret">超额绝密订单 120 万</button>
+              <button type="button" class="scenario-btn" data-scenario="risky">异常冻结订单 35 万</button>
+            </div>
+            <div class="mode-summary" id="modeSummary">双重守卫开启：令牌到位且本体规则通过才可执行</div>
+          </div>
+
+          <div class="svg-wrap">
+            <svg id="netCanvas" viewBox="0 0 820 460" role="img" aria-label="采购审批 Petri 网交互图">
+              <defs>
+                <marker id="arrowGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+                </marker>
+                <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#0284c7" />
+                </marker>
+                <marker id="arrowDash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#cbd5e1" />
+                </marker>
+              </defs>
+              <g id="layerArcs"></g>
+              <g id="layerPlaces"></g>
+              <g id="layerTransitions"></g>
+              <g id="layerPulse"></g>
+            </svg>
+          </div>
+
+          <div class="feedback-strip neutral" id="feedbackStrip">
+            <span id="feedbackText">已载入“超额绝密订单 120 万”。点击“提交订单”开始流转，或切换模式体验无守卫时的漏洞。</span>
+          </div>
+
+          <div class="legend-bar">
+            <span class="legend-item">
+              <span class="lg-swatch" style="background:#e0f2fe;border:1.5px solid #0284c7;"></span>可执行
+            </span>
+            <span class="legend-item">
+              <span class="lg-swatch" style="background:#fef2f2;border:1.5px dashed #dc2626;"></span>语义拦截（本体阻止）
+            </span>
+            <span class="legend-item">
+              <span class="lg-swatch" style="background:#fffbeb;border:1.5px solid #d97706;"></span>违规旁路（仅本体可误触）
+            </span>
+            <span class="legend-item">
+              <span class="lg-swatch" style="background:#f8fafc;border:1.5px solid #cbd5e1;"></span>条件未到（无令牌）
+            </span>
+            <span class="legend-item">
+              <span class="lg-swatch circle" style="background:#0284c7;"></span>进行中令牌
+            </span>
+            <span class="legend-item">
+              <span class="lg-swatch circle" style="background:#059669;"></span>已完成归档
+            </span>
+          </div>
+        </div>
+
+        <!-- Right Control & Ontology Deck -->
+        <aside class="deck-panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">本体实例属性与实时规则</div>
+              <div class="panel-sub">修改订单属性后，画布上的拦截条件会立即重算</div>
+            </div>
+          </div>
+
+          <div class="deck-section">
+            <div class="section-label">
+              当前采购单：PO-2027-08
+              <span id="orderStatusText">状态：待提交</span>
+            </div>
+
+            <div class="field-grid">
+              <div class="field">
+                <label for="amountRange">订单金额 <strong id="amountVal">120 万元</strong></label>
+                <input id="amountRange" type="range" min="10" max="200" step="5" value="120" />
+              </div>
+
+              <div class="field">
+                <label>数据密级 <span>影响高敏权限与合规审查</span></label>
+                <div class="seg-row" data-prop="level">
+                  <button type="button" class="opt-btn" data-val="内部">内部</button>
+                  <button type="button" class="opt-btn" data-val="机密">机密</button>
+                  <button type="button" class="opt-btn active" data-val="绝密">绝密</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>供应商状态 <span>本体准入约束</span></label>
+                <div class="seg-row two" data-prop="supplier">
+                  <button type="button" class="opt-btn active" data-val="A级正常">A 级正常</button>
+                  <button type="button" class="opt-btn" data-val="C级冻结">C 级冻结</button>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>库存状态 <span>影响库存锁定节点</span></label>
+                <div class="seg-row two" data-prop="stock">
+                  <button type="button" class="opt-btn active" data-val="充足">库存充足</button>
+                  <button type="button" class="opt-btn" data-val="不足">库存不足</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="deck-section">
+            <div class="section-label">
+              本体规则评估
+              <span id="ruleModeNote">实时生效</span>
+            </div>
+            <div class="rule-list" id="ruleList"></div>
+          </div>
+
+          <div class="deck-section">
+            <div class="section-label">
+              快捷触发动作
+              <span>也可直接点击画布竖条</span>
+            </div>
+            <div class="action-list" id="actionList"></div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Lower comparison & live triples -->
+      <section class="lower-grid">
+        <div class="card" id="compare">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">三种模式差异验证（可以直接切顶部按钮实测）</div>
+              <div class="panel-sub">同一笔订单在不同机制下放行与拦截的结果不同</div>
+            </div>
+          </div>
+          <table class="compare">
+            <thead>
+              <tr>
+                <th style="width: 24%;">验证项</th>
+                <th style="width: 25%;">仅 Petri 网</th>
+                <th style="width: 25%;">仅本体</th>
+                <th style="width: 26%;">本体 + Petri 网</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>C 级冻结供应商下单</strong></td>
+                <td>误放行（只看令牌，不懂评级语义）</td>
+                <td>可拦截</td>
+                <td><strong>拦截</strong>（语义守卫阻止）</td>
+              </tr>
+              <tr>
+                <td><strong>120 万绝密订单</strong></td>
+                <td>仍可走简易路径，漏审合规与 CFO</td>
+                <td>知道需复核，但难管并行会签</td>
+                <td><strong>自动并行分叉</strong>（CFO + 合规汇合）</td>
+              </tr>
+              <tr>
+                <td><strong>跳过审批直达放行</strong></td>
+                <td>拦截（无令牌不可越级）</td>
+                <td>误放行（无严格时序状态锁）</td>
+                <td><strong>拦截</strong>（结构守卫阻止）</td>
+              </tr>
+              <tr>
+                <td><strong>库存不足强行锁库</strong></td>
+                <td>误放行</td>
+                <td>可拦截</td>
+                <td><strong>拦截</strong>（语义守卫阻止）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card" id="triples">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">实时本体三元组状态（主语 · 谓语 · 宾语）</div>
+              <div class="panel-sub">每次动作触发后，属性与流转结果同步写回本体实例</div>
+            </div>
+          </div>
+          <div class="triple-list" id="tripleList"></div>
+        </div>
+      </section>
+
+      <section class="card log-section" id="trace">
+        <div class="panel-head">
+          <div>
+            <div class="panel-title">动作触发与拦截记录</div>
+            <div class="panel-sub">明确区分“结构拦截（Petri 网）”与“语义拦截（本体规则）”</div>
+          </div>
+          <button type="button" class="btn-secondary" id="btnClearLog">清空记录</button>
+        </div>
+        <div class="log-list" id="logList">
+          <div class="log-empty">尚未触发操作。建议先切换到“仅 Petri 网”点击违规动作，再切回“本体 + Petri 网”对比拦截效果。</div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (function () {
+        const SVG_NS = 'http://www.w3.org/2000/svg';
+
+        const SCENARIOS = {
+          normal: {
+            label: '常规订单 28 万',
+            amount: 28,
+            level: '内部',
+            supplier: 'A级正常',
+            stock: '充足',
+            desc: '未超 50 万且为内部级：提交后直接进入业务初审与库存锁定，跳过 CFO 与合规并审。',
+          },
+          secret: {
+            label: '超额绝密订单 120 万',
+            amount: 120,
+            level: '绝密',
+            supplier: 'A级正常',
+            stock: '充足',
+            desc: '超过 50 万且为绝密级：业务初审后由 Petri 网并行分叉到 CFO 复核与合规审查，双双通过后才能汇合放行。',
+          },
+          risky: {
+            label: '异常冻结订单 35 万',
+            amount: 35,
+            level: '机密',
+            supplier: 'C级冻结',
+            stock: '不足',
+            desc: '供应商已冻结且库存不足：在“仅 Petri 网”下会一路误放行，在“本体 + Petri 网”下会被语义守卫拦截。',
+          },
+        };
+
+        const PLACES = [
+          { id: 'P0', label: '待提交', x: 76, y: 215 },
+          { id: 'P1', label: '待业务初审', x: 248, y: 215 },
+          { id: 'P2', label: '待 CFO 复核', x: 432, y: 112 },
+          { id: 'P3', label: '待合规审查', x: 432, y: 215 },
+          { id: 'P4', label: '待库存锁定', x: 432, y: 318 },
+          { id: 'P5', label: '待放行汇合', x: 616, y: 215 },
+          { id: 'P6', label: '已签发归档', x: 748, y: 215 },
+        ];
+
+        const TRANSITIONS = [
+          { id: 'T1', label: '提交订单', x: 162, y: 215, inputs: ['P0'], outputs: ['P1'], bypass: false },
+          { id: 'T2', label: '业务初审', x: 334, y: 215, inputs: ['P1'], outputs: ['P2', 'P3', 'P4'], dynamicFork: true, bypass: false },
+          { id: 'T3', label: 'CFO 复核', x: 522, y: 112, inputs: ['P2'], outputs: ['P5'], branch: 'cfo', bypass: false },
+          { id: 'T4', label: '合规审批', x: 522, y: 215, inputs: ['P3'], outputs: ['P5'], branch: 'compliance', bypass: false },
+          { id: 'T5', label: '锁定库存', x: 522, y: 318, inputs: ['P4'], outputs: ['P5'], bypass: false },
+          { id: 'T6', label: '签发执行', x: 682, y: 215, inputs: ['P5'], outputs: ['P6'], join: true, bypass: false },
+          { id: 'T_BYPASS', label: '跳过审批直达放行', x: 378, y: 414, inputs: ['P0'], outputs: ['P6'], bypass: true, requiresBypass: true },
+        ];
+
+        const state = {
+          mode: 'hybrid', // petri | ontology | hybrid
+          scenario: 'secret',
+          amount: 120,
+          level: '绝密',
+          supplier: 'A级正常',
+          stock: '充足',
+          tokens: { P0: 1, P1: 0, P2: 0, P3: 0, P4: 0, P5: 0, P6: 0 },
+          flags: {
+            submitted: false,
+            bizReviewed: false,
+            cfoApproved: false,
+            complianceApproved: false,
+            stockLocked: false,
+            released: false,
+            expectedJoin: 1,
+          },
+          logs: [],
+          seq: 0,
+        };
+
+        const placeMap = Object.fromEntries(PLACES.map((p) => [p.id, p]));
+
+        function needsCfo() {
+          return state.amount > 50;
+        }
+
+        function needsCompliance() {
+          return state.level === '机密' || state.level === '绝密';
+        }
+
+        function activeOutputsForT2() {
+          if (state.mode === 'petri') {
+            // Pure Petri net lacks semantic awareness -> always uses minimal path (stock only)
+            return ['P4'];
+          }
+          const outs = ['P4'];
+          if (needsCfo()) outs.unshift('P2');
+          if (needsCompliance()) outs.splice(outs.length - 1, 0, 'P3');
+          return outs;
+        }
+
+        function requiredJoinCount() {
+          if (state.mode === 'petri') return 1;
+          return (needsCfo() ? 1 : 0) + (needsCompliance() ? 1 : 0) + 1;
+        }
+
+        function evaluateSemanticGuard(tId) {
+          if (tId === 'T1') {
+            if (state.supplier === 'C级冻结') {
+              return { ok: false, reason: '本体规则拦截：供应商状态为“C 级冻结”，禁止提交采购单。' };
+            }
+            return { ok: true, reason: '供应商 A 级正常，允许提交。' };
+          }
+          if (tId === 'T2') {
+            if (state.supplier === 'C级冻结') {
+              return { ok: false, reason: '本体规则拦截：供应商冻结状态下禁止业务初审放行。' };
+            }
+            const extra = [];
+            if (needsCfo()) extra.push('CFO 复核');
+            if (needsCompliance()) extra.push(state.level + '合规审查');
+            return {
+              ok: true,
+              reason: extra.length
+                ? '语义判定需并行分叉：' + extra.join(' + ') + ' + 库存锁定。'
+                : '常规订单，无需并行加签，直接锁定库存。',
+            };
+          }
+          if (tId === 'T3') {
+            return { ok: true, reason: '金额超过 50 万，已触发 CFO 复核权限。' };
+          }
+          if (tId === 'T4') {
+            return { ok: true, reason: '数据密级为“' + state.level + '”，已通过合规与 MCP/API 安全检查。' };
+          }
+          if (tId === 'T5') {
+            if (state.stock === '不足') {
+              return { ok: false, reason: '本体规则拦截：当前库存不足，禁止执行锁库操作。' };
+            }
+            return { ok: true, reason: '库存充足，允许锁定物料库存。' };
+          }
+          if (tId === 'T6') {
+            if (state.supplier === 'C级冻结') {
+              return { ok: false, reason: '本体规则拦截：冻结供应商禁止签发执行。' };
+            }
+            if (state.stock === '不足') {
+              return { ok: false, reason: '本体规则拦截：未锁定可用库存，禁止签发执行。' };
+            }
+            return { ok: true, reason: '所有业务语义条件满足，允许签发归档。' };
+          }
+          if (tId === 'T_BYPASS') {
+            return { ok: true, reason: '本体本身无时序令牌锁，无法阻止越级点击。' };
+          }
+          return { ok: true, reason: '' };
+        }
+
+        function evaluateStructuralGuard(t) {
+          if (t.id === 'T_BYPASS') {
+            return { ok: false, reason: 'Petri 网结构拦截：审批流程不允许从“待提交”直接跳到“已签发归档”。' };
+          }
+          if (t.id === 'T6') {
+            const need = state.mode === 'petri' ? 1 : Math.max(1, state.flags.expectedJoin);
+            if (state.tokens.P5 >= need) {
+              return { ok: true, reason: '待放行汇合令牌已集齐（' + state.tokens.P5 + '/' + need + '）。' };
+            }
+            return {
+              ok: false,
+              reason: 'Petri 网结构拦截：汇合令牌未集齐（当前 ' + state.tokens.P5 + '/' + need + '），并行分支尚未全部完成。',
+            };
+          }
+          const hasAll = t.inputs.every((pid) => state.tokens[pid] > 0);
+          if (!hasAll) {
+            const names = t.inputs.map((pid) => placeMap[pid].label).join('、');
+            return { ok: false, reason: 'Petri 网结构拦截：前置状态“' + names + '”暂无令牌。' };
+          }
+          return { ok: true, reason: '前置令牌就绪。' };
+        }
+
+        function getTransitionStatus(t) {
+          const struct = evaluateStructuralGuard(t);
+          const sem = evaluateSemanticGuard(t.id);
+
+          if (state.mode === 'petri') {
+            if (t.id === 'T_BYPASS') {
+              return { code: 'structural-blocked', label: '结构拦截', reason: struct.reason };
+            }
+            return struct.ok
+              ? { code: 'enabled', label: '可执行(无语义校验)', reason: '仅检查令牌：已跳过本体规则校验。' }
+              : { code: 'structural-blocked', label: '无令牌', reason: struct.reason };
+          }
+
+          if (state.mode === 'ontology') {
+            if (t.id === 'T_BYPASS') {
+              return { code: 'bypass-warn', label: '无时序锁(可误触)', reason: '仅本体无 Petri 网令牌锁，允许越级直接放行。' };
+            }
+            return sem.ok
+              ? { code: 'enabled', label: '可执行(无时序锁)', reason: sem.reason }
+              : { code: 'semantic-blocked', label: '语义拦截', reason: sem.reason };
+          }
+
+          // Hybrid: Both Petri Net + Ontology must pass
+          if (!struct.ok && t.id === 'T_BYPASS') {
+            return { code: 'structural-blocked', label: '结构拦截', reason: struct.reason };
+          }
+          if (!struct.ok) {
+            return { code: 'structural-blocked', label: '条件未到', reason: struct.reason };
+          }
+          if (!sem.ok) {
+            return { code: 'semantic-blocked', label: '语义拦截', reason: sem.reason };
+          }
+          return { code: 'enabled', label: '可执行', reason: sem.reason };
+        }
+
+        function addLog(tagClass, tagText, message) {
+          state.seq += 1;
+          const idx = String(state.seq).padStart(2, '0');
+          state.logs.unshift({ time: '#' + idx, tagClass, tagText, message });
+          if (state.logs.length > 24) state.logs.pop();
+        }
+
+        function setFeedback(kind, text) {
+          const strip = document.getElementById('feedbackStrip');
+          strip.className = 'feedback-strip ' + kind;
+          document.getElementById('feedbackText').textContent = text;
+        }
+
+        function animatePulse(fromId, toIds, color) {
+          const pulseLayer = document.getElementById('layerPulse');
+          const from = placeMap[fromId];
+          if (!from) return;
+          toIds.forEach((tid) => {
+            const to = placeMap[tid];
+            if (!to) return;
+            const c = document.createElementNS(SVG_NS, 'circle');
+            c.setAttribute('r', '7');
+            c.setAttribute('fill', color || '#0284c7');
+            c.setAttribute('cx', String(from.x));
+            c.setAttribute('cy', String(from.y));
+            pulseLayer.appendChild(c);
+
+            const start = performance.now();
+            const dur = 340;
+            function step(now) {
+              const t = Math.min(1, (now - start) / dur);
+              const ease = 1 - Math.pow(1 - t, 3);
+              c.setAttribute('cx', String(from.x + (to.x - from.x) * ease));
+              c.setAttribute('cy', String(from.y + (to.y - from.y) * ease));
+              c.setAttribute('opacity', String(1 - t * 0.25));
+              if (t < 1) {
+                requestAnimationFrame(step);
+              } else {
+                c.remove();
+              }
+            }
+            requestAnimationFrame(step);
+          });
+        }
+
+        function fireTransition(tId) {
+          const t = TRANSITIONS.find((item) => item.id === tId);
+          if (!t) return;
+          const status = getTransitionStatus(t);
+
+          if (status.code === 'structural-blocked') {
+            addLog('blocked', '结构拦截', '点击“' + t.label + '”失败 — ' + status.reason);
+            setFeedback('blocked', '【Petri 网拦截】' + status.reason);
+            renderAll();
+            return;
+          }
+          if (status.code === 'semantic-blocked') {
+            addLog('blocked', '语义拦截', '点击“' + t.label + '”失败 — ' + status.reason);
+            setFeedback('blocked', '【本体规则拦截】' + status.reason);
+            renderAll();
+            return;
+          }
+
+          // Execute transition
+          if (t.id === 'T_BYPASS') {
+            state.tokens = { P0: 0, P1: 0, P2: 0, P3: 0, P4: 0, P5: 0, P6: 1 };
+            state.flags.released = true;
+            animatePulse('P0', ['P6'], '#d97706');
+            addLog('warn', '越级放行', '在“仅本体”模式下跳过审批与锁库直达“已签发归档”——暴露无时序锁风险。');
+            setFeedback('warn', '【风险演示】缺少 Petri 网时序令牌锁，订单绕过全部审批直接签发归档！');
+            renderAll();
+            return;
+          }
+
+          if (state.mode === 'ontology') {
+            // Ontology mode updates semantic state even without proper token sequence
+            if (t.id === 'T1') { state.tokens.P0 = 0; state.tokens.P1 = 1; state.flags.submitted = true; }
+            if (t.id === 'T2') {
+              const outs = activeOutputsForT2();
+              state.tokens.P1 = 0;
+              outs.forEach((p) => { state.tokens[p] += 1; });
+              state.flags.bizReviewed = true;
+              state.flags.expectedJoin = outs.length;
+              animatePulse('P1', outs, '#0284c7');
+            }
+            if (t.id === 'T3') { state.tokens.P2 = 0; state.tokens.P5 += 1; state.flags.cfoApproved = true; animatePulse('P2', ['P5'], '#0284c7'); }
+            if (t.id === 'T4') { state.tokens.P3 = 0; state.tokens.P5 += 1; state.flags.complianceApproved = true; animatePulse('P3', ['P5'], '#0284c7'); }
+            if (t.id === 'T5') { state.tokens.P4 = 0; state.tokens.P5 += 1; state.flags.stockLocked = true; animatePulse('P4', ['P5'], '#0284c7'); }
+            if (t.id === 'T6') {
+              state.tokens.P5 = 0; state.tokens.P6 = 1; state.flags.released = true;
+              animatePulse('P5', ['P6'], '#059669');
+              addLog('warn', '无序放行', '在“仅本体”模式下执行“签发执行”：未强制校验并行分支是否全部汇合。');
+              setFeedback('warn', '【风险演示】“仅本体”未校验 Petri 网汇合令牌，可能提前签发执行。');
+              renderAll();
+              return;
+            }
+            addLog('ok', '执行成功', '已触发“' + t.label + '”。' + status.reason);
+            setFeedback('ok', '已执行“' + t.label + '”。' + status.reason);
+            renderAll();
+            return;
+          }
+
+          // Petri or Hybrid mode
+          if (t.id === 'T1') {
+            state.tokens.P0 -= 1;
+            state.tokens.P1 += 1;
+            state.flags.submitted = true;
+            animatePulse('P0', ['P1'], '#0284c7');
+            const note = state.mode === 'petri' && state.supplier === 'C级冻结'
+              ? '（风险：C 级冻结供应商未被拦截！）'
+              : '';
+            addLog(note ? 'warn' : 'ok', note ? '漏洞放行' : '执行成功', '已触发“提交订单”' + note);
+            setFeedback(note ? 'warn' : 'ok', note ? '【风险演示】“仅 Petri 网”不懂供应商评级，放行了 C 级冻结订单！' : '已执行“提交订单”，令牌进入“待业务初审”。');
+          } else if (t.id === 'T2') {
+            state.tokens.P1 -= 1;
+            const outs = activeOutputsForT2();
+            outs.forEach((pid) => { state.tokens[pid] += 1; });
+            state.flags.bizReviewed = true;
+            state.flags.expectedJoin = outs.length;
+            animatePulse('P1', outs, '#0284c7');
+            const missed = state.mode === 'petri' && (needsCfo() || needsCompliance());
+            if (missed) {
+              addLog('warn', '漏审分叉', '“仅 Petri 网”只按默认路径流向“锁定库存”，漏掉了 CFO 复核 / 合规审批！');
+              setFeedback('warn', '【风险演示】纯 Petri 网未读取金额与密级语义，跳过了高敏/超额会签分支！');
+            } else {
+              const outNames = outs.map((pid) => placeMap[pid].label).join(' + ');
+              addLog('ok', '执行成功', '“业务初审”通过，分叉生成令牌至：' + outNames + '。');
+              setFeedback('ok', '已执行“业务初审”，令牌并行流向：' + outNames + '。');
+            }
+          } else if (t.id === 'T3') {
+            state.tokens.P2 -= 1;
+            state.tokens.P5 += 1;
+            state.flags.cfoApproved = true;
+            animatePulse('P2', ['P5'], '#0284c7');
+            addLog('ok', '执行成功', 'CFO 复核通过，汇合令牌 +1（' + state.tokens.P5 + '/' + state.flags.expectedJoin + '）。');
+            setFeedback('ok', 'CFO 复核通过，汇合进度 ' + state.tokens.P5 + '/' + state.flags.expectedJoin + '。');
+          } else if (t.id === 'T4') {
+            state.tokens.P3 -= 1;
+            state.tokens.P5 += 1;
+            state.flags.complianceApproved = true;
+            animatePulse('P3', ['P5'], '#0284c7');
+            addLog('ok', '执行成功', '合规审查通过（' + state.level + '），汇合令牌 +1（' + state.tokens.P5 + '/' + state.flags.expectedJoin + '）。');
+            setFeedback('ok', '合规审查通过，汇合进度 ' + state.tokens.P5 + '/' + state.flags.expectedJoin + '。');
+          } else if (t.id === 'T5') {
+            state.tokens.P4 -= 1;
+            state.tokens.P5 += 1;
+            state.flags.stockLocked = true;
+            animatePulse('P4', ['P5'], '#0284c7');
+            const stockWarn = state.mode === 'petri' && state.stock === '不足';
+            if (stockWarn) {
+              addLog('warn', '漏洞放行', '“仅 Petri 网”在库存不足状态下仍完成了“锁定库存”！');
+              setFeedback('warn', '【风险演示】库存不足却仍流转成功，暴露纯流程引擎的语义盲区。');
+            } else {
+              addLog('ok', '执行成功', '锁定库存完成，汇合令牌 +1（' + state.tokens.P5 + '/' + state.flags.expectedJoin + '）。');
+              setFeedback('ok', '库存已锁定，汇合进度 ' + state.tokens.P5 + '/' + state.flags.expectedJoin + '。');
+            }
+          } else if (t.id === 'T6') {
+            const need = state.mode === 'petri' ? 1 : Math.max(1, state.flags.expectedJoin);
+            state.tokens.P5 -= need;
+            state.tokens.P6 += 1;
+            state.flags.released = true;
+            animatePulse('P5', ['P6'], '#059669');
+            addLog('ok', '闭环完成', '全部前提与语义规则校验通过，订单已签发归档。');
+            setFeedback('ok', '闭环完成！订单已通过双重守卫并安全签发归档。');
+          }
+
+          renderAll();
+        }
+
+        function autoStep() {
+          const order = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6'];
+          for (const id of order) {
+            const t = TRANSITIONS.find((item) => item.id === id);
+            if (getTransitionStatus(t).code === 'enabled') {
+              fireTransition(id);
+              return;
+            }
+          }
+          if (state.tokens.P6 > 0) {
+            setFeedback('ok', '当前订单已完成归档，可点击“重置令牌”或切换案例重新验证。');
+          } else {
+            const blocked = TRANSITIONS.find((t) => t.id !== 'T_BYPASS' && getTransitionStatus(t).code === 'semantic-blocked');
+            if (blocked) {
+              fireTransition(blocked.id);
+            } else {
+              setFeedback('neutral', '当前无可执行动作，请检查订单属性或重置令牌。');
+            }
+          }
+        }
+
+        function resetTokens(message) {
+          state.tokens = { P0: 1, P1: 0, P2: 0, P3: 0, P4: 0, P5: 0, P6: 0 };
+          state.flags = {
+            submitted: false,
+            bizReviewed: false,
+            cfoApproved: false,
+            complianceApproved: false,
+            stockLocked: false,
+            released: false,
+            expectedJoin: requiredJoinCount(),
+          };
+          setFeedback('neutral', message || '令牌已复位至“待提交”，可重新切换模式对比执行。');
+          renderAll();
+        }
+
+        function applyScenario(key) {
+          const sc = SCENARIOS[key];
+          if (!sc) return;
+          state.scenario = key;
+          state.amount = sc.amount;
+          state.level = sc.level;
+          state.supplier = sc.supplier;
+          state.stock = sc.stock;
+          state.logs = [];
+          resetTokens('已载入“' + sc.label + '”。' + sc.desc);
+        }
+
+        function currentOrderStatus() {
+          if (state.tokens.P6 > 0) return '已签发归档';
+          if (state.tokens.P5 > 0 && state.tokens.P2 === 0 && state.tokens.P3 === 0 && state.tokens.P4 === 0) return '待签发执行';
+          if (state.tokens.P2 > 0 || state.tokens.P3 > 0 || state.tokens.P4 > 0) return '并行审批/锁库中';
+          if (state.tokens.P1 > 0) return '待业务初审';
+          return '待提交';
+        }
+
+        function renderSvg() {
+          const layerArcs = document.getElementById('layerArcs');
+          const layerPlaces = document.getElementById('layerPlaces');
+          const layerTrans = document.getElementById('layerTransitions');
+          layerArcs.innerHTML = '';
+          layerPlaces.innerHTML = '';
+          layerTrans.innerHTML = '';
+
+          const drawArc = (x1, y1, x2, y2, opts = {}) => {
+            const path = document.createElementNS(SVG_NS, 'path');
+            let d;
+            if (opts.curveY !== undefined) {
+              const mx = (x1 + x2) / 2;
+              d = `M ${x1} ${y1} Q ${mx} ${opts.curveY} ${x2} ${y2}`;
+            } else {
+              d = `M ${x1} ${y1} L ${x2} ${y2}`;
+            }
+            path.setAttribute('d', d);
+            path.setAttribute('class', 'arc-line' + (opts.dashed ? ' dashed' : '') + (opts.active ? ' active-arc' : ''));
+            path.setAttribute('marker-end', opts.active ? 'url(#arrowBlue)' : opts.dashed ? 'url(#arrowDash)' : 'url(#arrowGray)');
+            layerArcs.appendChild(path);
+          };
+
+          const forkOuts = activeOutputsForT2();
+
+          // Standard arcs
+          drawArc(104, 215, 152, 215, { active: state.tokens.P0 > 0 });
+          drawArc(172, 215, 220, 215, { active: state.tokens.P1 > 0 });
+          drawArc(276, 215, 324, 215, { active: state.tokens.P1 > 0 });
+
+          // Fork arcs from T2 to P2/P3/P4
+          drawArc(344, 200, 404, 120, { dashed: !forkOuts.includes('P2'), active: forkOuts.includes('P2') && state.tokens.P2 > 0 });
+          drawArc(344, 215, 404, 215, { dashed: !forkOuts.includes('P3'), active: forkOuts.includes('P3') && state.tokens.P3 > 0 });
+          drawArc(344, 230, 404, 310, { dashed: !forkOuts.includes('P4'), active: forkOuts.includes('P4') && state.tokens.P4 > 0 });
+
+          // Branch arcs P2->T3->P5, P3->T4->P5, P4->T5->P5
+          drawArc(460, 112, 512, 112, { dashed: !forkOuts.includes('P2'), active: state.tokens.P2 > 0 });
+          drawArc(532, 112, 594, 198, { dashed: !forkOuts.includes('P2'), active: state.flags.cfoApproved });
+
+          drawArc(460, 215, 512, 215, { dashed: !forkOuts.includes('P3'), active: state.tokens.P3 > 0 });
+          drawArc(532, 215, 588, 215, { dashed: !forkOuts.includes('P3'), active: state.flags.complianceApproved });
+
+          drawArc(460, 318, 512, 318, { active: state.tokens.P4 > 0 });
+          drawArc(532, 318, 594, 232, { active: state.flags.stockLocked });
+
+          // Join T6 -> P6
+          drawArc(644, 215, 672, 215, { active: state.tokens.P5 > 0 });
+          drawArc(692, 215, 720, 215, { active: state.tokens.P6 > 0 });
+
+          // Bypass dashed arcs (test)
+          drawArc(80, 244, 308, 414, { dashed: true, curveY: 394 });
+          drawArc(448, 414, 744, 244, { dashed: true, curveY: 394 });
+
+          // Places
+          PLACES.forEach((p) => {
+            const count = state.tokens[p.id] || 0;
+            const g = document.createElementNS(SVG_NS, 'g');
+            const circle = document.createElementNS(SVG_NS, 'circle');
+            circle.setAttribute('cx', String(p.x));
+            circle.setAttribute('cy', String(p.y));
+            circle.setAttribute('r', '26');
+            let cls = 'place-circle';
+            if (count > 0 && p.id === 'P6') cls += ' done-token';
+            else if (count > 0) cls += ' has-token';
+            circle.setAttribute('class', cls);
+            g.appendChild(circle);
+
+            if (count > 0) {
+              const dot = document.createElementNS(SVG_NS, 'circle');
+              dot.setAttribute('cx', String(p.x));
+              dot.setAttribute('cy', String(p.y));
+              dot.setAttribute('r', '10');
+              dot.setAttribute('class', 'token-dot' + (p.id === 'P6' ? ' done' : ''));
+              g.appendChild(dot);
+
+              const num = document.createElementNS(SVG_NS, 'text');
+              num.setAttribute('x', String(p.x));
+              num.setAttribute('y', String(p.y + 4));
+              num.setAttribute('text-anchor', 'middle');
+              num.setAttribute('class', 'place-count');
+              num.textContent = String(count);
+              g.appendChild(num);
+            }
+
+            const lbl = document.createElementNS(SVG_NS, 'text');
+            lbl.setAttribute('x', String(p.x));
+            lbl.setAttribute('y', String(p.y - 35));
+            lbl.setAttribute('text-anchor', 'middle');
+            lbl.setAttribute('class', 'place-label');
+            lbl.textContent = p.label;
+            g.appendChild(lbl);
+
+            // Show required join hint on P5
+            if (p.id === 'P5' && state.mode !== 'petri') {
+              const sub = document.createElementNS(SVG_NS, 'text');
+              sub.setAttribute('x', String(p.x));
+              sub.setAttribute('y', String(p.y + 42));
+              sub.setAttribute('text-anchor', 'middle');
+              sub.setAttribute('font-size', '10.5');
+              sub.setAttribute('fill', '#64748b');
+              const need = state.flags.bizReviewed ? state.flags.expectedJoin : requiredJoinCount();
+              sub.textContent = '汇合 ' + count + '/' + need;
+              g.appendChild(sub);
+            }
+
+            layerPlaces.appendChild(g);
+          });
+
+          // Transitions
+          TRANSITIONS.forEach((t) => {
+            const st = getTransitionStatus(t);
+            const g = document.createElementNS(SVG_NS, 'g');
+            g.setAttribute('class', 'trans-group state-' + st.code);
+            g.setAttribute('tabindex', '0');
+            g.setAttribute('role', 'button');
+            g.setAttribute('aria-label', t.label + '（' + st.label + '）');
+
+            const isBypass = t.id === 'T_BYPASS';
+            const bar = document.createElementNS(SVG_NS, 'rect');
+            if (isBypass) {
+              bar.setAttribute('x', String(t.x - 68));
+              bar.setAttribute('y', String(t.y - 16));
+              bar.setAttribute('width', '136');
+              bar.setAttribute('height', '32');
+              bar.setAttribute('rx', '5');
+            } else {
+              bar.setAttribute('x', String(t.x - 9));
+              bar.setAttribute('y', String(t.y - 24));
+              bar.setAttribute('width', '18');
+              bar.setAttribute('height', '48');
+              bar.setAttribute('rx', '3');
+            }
+            bar.setAttribute('class', 'trans-bar');
+            g.appendChild(bar);
+
+            const label = document.createElementNS(SVG_NS, 'text');
+            label.setAttribute('x', String(t.x));
+            label.setAttribute('y', String(isBypass ? t.y + 4 : t.y + 40));
+            label.setAttribute('text-anchor', 'middle');
+            label.setAttribute('class', 'trans-label');
+            label.textContent = isBypass ? '违规测试：跳过审批直达放行' : t.label;
+            g.appendChild(label);
+
+            const badge = document.createElementNS(SVG_NS, 'text');
+            badge.setAttribute('x', String(t.x));
+            badge.setAttribute('y', String(isBypass ? t.y - 22 : t.y + 54));
+            badge.setAttribute('text-anchor', 'middle');
+            badge.setAttribute('class', 'trans-state-text');
+            badge.setAttribute(
+              'fill',
+              st.code === 'enabled'
+                ? '#0284c7'
+                : st.code === 'semantic-blocked'
+                  ? '#dc2626'
+                  : st.code === 'bypass-warn'
+                    ? '#b45309'
+                    : '#94a3b8'
+            );
+            badge.textContent = st.label;
+            g.appendChild(badge);
+
+            const titleEl = document.createElementNS(SVG_NS, 'title');
+            titleEl.textContent = t.label + ' — ' + st.reason;
+            g.appendChild(titleEl);
+
+            const trigger = () => fireTransition(t.id);
+            g.addEventListener('click', trigger);
+            g.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                trigger();
+              }
+            });
+
+            layerTrans.appendChild(g);
+          });
+        }
+
+        function renderDeck() {
+          // Mode tabs & summary
+          document.querySelectorAll('.mode-btn').forEach((btn) => {
+            const active = btn.dataset.mode === state.mode;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', String(active));
+          });
+          const summaryMap = {
+            petri: '仅检查流程令牌：不懂金额、密级、供应商冻结等业务语义',
+            ontology: '仅检查语义规则：缺乏并行汇合与防越级的时序令牌锁',
+            hybrid: '双重守卫开启：令牌到位且本体规则通过才可执行',
+          };
+          document.getElementById('modeSummary').textContent = summaryMap[state.mode];
+          document.getElementById('ruleModeNote').textContent = state.mode === 'petri' ? '当前模式未启用' : '实时生效';
+
+          // Scenario tabs
+          document.querySelectorAll('.scenario-btn').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.scenario === state.scenario);
+          });
+
+          // Controls sync
+          document.getElementById('amountRange').value = String(state.amount);
+          document.getElementById('amountVal').textContent = state.amount + ' 万元';
+          document.getElementById('orderStatusText').textContent = '状态：' + currentOrderStatus();
+
+          document.querySelectorAll('.seg-row').forEach((group) => {
+            const prop = group.dataset.prop;
+            group.querySelectorAll('.opt-btn').forEach((btn) => {
+              btn.classList.toggle('active', btn.dataset.val === state[prop]);
+            });
+          });
+
+          // Rules list
+          const rules = [
+            {
+              text: '金额 > 50 万 → 触发 CFO 复核分支',
+              state: state.mode === 'petri' ? 'off' : needsCfo() ? 'trigger' : 'pass',
+              label: state.mode === 'petri' ? '未启用' : needsCfo() ? '已触发' : '无需触发',
+            },
+            {
+              text: '密级为机密 / 绝密 → 触发合规审查',
+              state: state.mode === 'petri' ? 'off' : needsCompliance() ? 'trigger' : 'pass',
+              label: state.mode === 'petri' ? '未启用' : needsCompliance() ? '已触发' : '无需触发',
+            },
+            {
+              text: '供应商不得为“C 级冻结”',
+              state: state.mode === 'petri' ? 'off' : state.supplier === 'C级冻结' ? 'block' : 'pass',
+              label: state.mode === 'petri' ? '未启用' : state.supplier === 'C级冻结' ? '拦截' : '通过',
+            },
+            {
+              text: '库存必须充足才允许锁库放行',
+              state: state.mode === 'petri' ? 'off' : state.stock === '不足' ? 'block' : 'pass',
+              label: state.mode === 'petri' ? '未启用' : state.stock === '不足' ? '拦截' : '通过',
+            },
+          ];
+          document.getElementById('ruleList').innerHTML = rules
+            .map(
+              (r) =>
+                '<div class="rule-row"><span class="rule-text">' +
+                r.text +
+                '</span><span class="rule-state ' +
+                r.state +
+                '">' +
+                r.label +
+                '</span></div>'
+            )
+            .join('');
+
+          // Quick action buttons
+          const actList = document.getElementById('actionList');
+          actList.innerHTML = '';
+          TRANSITIONS.forEach((t) => {
+            const st = getTransitionStatus(t);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className =
+              'fire-btn' +
+              (st.code === 'enabled'
+                ? ' enabled'
+                : st.code === 'semantic-blocked'
+                  ? ' blocked'
+                  : st.code === 'bypass-warn'
+                    ? ' warn'
+                    : '');
+            btn.textContent = t.id === 'T_BYPASS' ? '跳过审批(测试)' : t.label;
+            btn.addEventListener('click', () => fireTransition(t.id));
+            actList.appendChild(btn);
+          });
+        }
+
+        function renderTriplesAndLogs() {
+          const activePlaces = PLACES.filter((p) => state.tokens[p.id] > 0).map((p) => p.label + '(' + state.tokens[p.id] + ')');
+          const triples = [
+            ['PO-2027-08', '订单金额', state.amount + ' 万元'],
+            ['PO-2027-08', '数据密级', state.level],
+            ['PO-2027-08', '供应商评级', state.supplier],
+            ['PO-2027-08', '可用库存', state.stock],
+            ['PO-2027-08', '需并行分支', activeOutputsForT2().map((id) => placeMap[id].label).join('、')],
+            ['PO-2027-08', '当前令牌位置', activePlaces.join('、') || '无'],
+            ['PO-2027-08', '语义状态', currentOrderStatus()],
+          ];
+          document.getElementById('tripleList').innerHTML = triples
+            .map(
+              ([s, p, o]) =>
+                '<div class="triple-row"><span class="t-subj">' +
+                s +
+                '</span><span class="t-pred">' +
+                p +
+                '</span><span class="t-obj">' +
+                o +
+                '</span></div>'
+            )
+            .join('');
+
+          const logList = document.getElementById('logList');
+          if (!state.logs.length) {
+            logList.innerHTML =
+              '<div class="log-empty">尚未触发操作。建议先切换到“仅 Petri 网”点击“提交订单”或“业务初审”，再切回“本体 + Petri 网”对比效果。</div>';
+          } else {
+            logList.innerHTML = state.logs
+              .map(
+                (l) =>
+                  '<div class="log-row"><span class="log-time">' +
+                  l.time +
+                  '</span><span class="log-tag ' +
+                  l.tagClass +
+                  '">' +
+                  l.tagText +
+                  '</span><span>' +
+                  l.message +
+                  '</span></div>'
+              )
+              .join('');
+          }
+        }
+
+        function renderAll() {
+          renderSvg();
+          renderDeck();
+          renderTriplesAndLogs();
+        }
+
+        // Event bindings
+        document.querySelectorAll('.mode-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.mode = btn.dataset.mode;
+            if (!state.flags.bizReviewed) {
+              state.flags.expectedJoin = requiredJoinCount();
+            }
+            const modeName = btn.textContent.trim();
+            addLog('ok', '切换模式', '已切换至“' + modeName + '”。');
+            resetTokens('已切换至“' + modeName + '”，令牌已复位方便同题对比验证。');
+          });
+        });
+
+        document.querySelectorAll('.scenario-btn').forEach((btn) => {
+          btn.addEventListener('click', () => applyScenario(btn.dataset.scenario));
+        });
+
+        document.getElementById('amountRange').addEventListener('input', (e) => {
+          state.amount = Number(e.target.value);
+          state.scenario = '';
+          if (!state.flags.bizReviewed) state.flags.expectedJoin = requiredJoinCount();
+          renderAll();
+        });
+
+        document.querySelectorAll('.seg-row').forEach((group) => {
+          const prop = group.dataset.prop;
+          group.querySelectorAll('.opt-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              state[prop] = btn.dataset.val;
+              state.scenario = '';
+              if (!state.flags.bizReviewed) state.flags.expectedJoin = requiredJoinCount();
+              renderAll();
+            });
+          });
+        });
+
+        document.getElementById('btnAutoStep').addEventListener('click', autoStep);
+        document.getElementById('btnReset').addEventListener('click', () => resetTokens());
+        document.getElementById('btnResetTop').addEventListener('click', () => {
+          state.logs = [];
+          applyScenario('secret');
+        });
+        document.getElementById('btnClearLog').addEventListener('click', () => {
+          state.logs = [];
+          renderTriplesAndLogs();
+        });
+
+        // Initial render
+        renderAll();
+      })();
+    </script>
+  </body>
+</html>
